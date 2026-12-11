@@ -11,6 +11,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${OUT:-$ROOT/dist}"
 mkdir -p "$OUT"
 : "${RUN:?}" "${REPO:?}" "${APK:?}" "${KEYSTORE_FILE:?}" "${KEYSTORE_PASSWORD:?}"
+OUT="$(cd "$OUT" && pwd)"                                  # مسارات مطلقة (نغيّر المجلد أثناء الضغط)
+APK="$(cd "$(dirname "$APK")" && pwd)/$(basename "$APK")"
 TAG="v1.0.$RUN"
 BRIDGE=$(grep -oP 'BRIDGE_API = \K[0-9]+' "$ROOT/android/app/src/main/java/ps/rasael/sms/Updater.java")
 
