@@ -126,7 +126,11 @@ svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; s
   background: linear-gradient(135deg, var(--p-500), var(--p-800)); box-shadow: 0 6px 18px -6px var(--p-600);
 }
 .brand-mark svg { width: 22px; height: 22px; }
-.view { padding: calc(env(safe-area-inset-top) + 82px) 16px calc(var(--bottom-h) + 28px + env(safe-area-inset-bottom)); max-width: 1240px; margin: 0 auto; outline: none; }
+.view { padding: calc(env(safe-area-inset-top) + 82px) 16px 8px; max-width: 1240px; margin: 0 auto; outline: none; }
+/* الحقوق أسفل كل صفحة */
+.credits { max-width: 1240px; margin: 0 auto; padding: 18px 16px calc(var(--bottom-h) + 26px + env(safe-area-inset-bottom)); text-align: center; font-size: .78rem; line-height: 1.7; color: var(--muted); }
+.credits b { color: var(--text-2); font-weight: 600; }
+.credits::before { content: ""; display: block; width: 56px; height: 2px; border-radius: 2px; margin: 0 auto 10px; background: color-mix(in srgb, var(--primary) 35%, transparent); }
 
 .bottom-nav {
   position: fixed; inset: auto 10px calc(10px + env(safe-area-inset-bottom)); z-index: 30; height: var(--bottom-h);
@@ -157,7 +161,8 @@ svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; s
     display: flex; flex-direction: column; gap: 18px; position: fixed; inset: 14px 14px 14px auto; width: var(--side-w);
     border-radius: var(--r-xl); padding: 20px 14px; box-shadow: var(--shadow); z-index: 20;
   }
-  .view { margin-right: calc(var(--side-w) + 28px); padding: 30px 32px 40px 32px; }
+  .view { margin-right: calc(var(--side-w) + 28px); padding: 30px 32px 8px 32px; }
+  .credits { margin-right: calc(var(--side-w) + 28px); padding: 18px 32px 28px; }
 }
 .side-nav { display: flex; flex-direction: column; gap: 4px; }
 .side-nav a {
@@ -512,13 +517,27 @@ table.t tr.above td { opacity: .45; }
 .done-card.cancelled .done-ico { background: var(--err); }
 .done-card .done-ico svg { width: 26px; height: 26px; }
 
-/* ═══ وضع خفيف للهاتف والتطبيق: بدون تمويه خلفي (أثقل شيء على WebView) ═══ */
-:root.native, :root.lite { --surface: rgba(255, 255, 255, .9); }
-:root.native[data-theme="dark"], :root.lite[data-theme="dark"] { --surface: rgba(16, 38, 36, .92); }
-@media (prefers-color-scheme: dark) { :root.native[data-theme="auto"], :root.lite[data-theme="auto"] { --surface: rgba(16, 38, 36, .92); } }
+/* ═══ وضع السلاسة (التطبيق + متصفح الهاتف) ═══
+   كل ما يكلف المعالج الرسومي عند التمرير أُزيل: التمويه، الظلال العريضة، الخلفية المتعددة الطبقات، فلتر الحلقة */
+:root.native, :root.lite {
+  --surface: rgba(255, 255, 255, .94);
+  --shadow: 0 1px 2px rgba(6, 40, 36, .07), 0 2px 6px -2px rgba(6, 40, 36, .08);
+  --shadow-lg: 0 6px 16px -8px rgba(6, 40, 36, .28);
+}
+:root.native[data-theme="dark"], :root.lite[data-theme="dark"] { --surface: rgba(16, 38, 36, .96); --shadow: 0 1px 2px rgba(0, 0, 0, .35); --shadow-lg: 0 6px 16px -8px rgba(0, 0, 0, .7); }
+@media (prefers-color-scheme: dark) {
+  :root.native[data-theme="auto"], :root.lite[data-theme="auto"] { --surface: rgba(16, 38, 36, .96); --shadow: 0 1px 2px rgba(0, 0, 0, .35); --shadow-lg: 0 6px 16px -8px rgba(0, 0, 0, .7); }
+}
+:root.native .mesh, :root.lite .mesh { display: none; }
+:root.native body, :root.lite body { background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 9%, var(--bg)) 0, var(--bg) 420px) no-repeat, var(--bg); }
 :root.native .glass, :root.lite .glass, :root.native .backdrop, :root.lite .backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
 :root.native .glass, :root.lite .glass { background: var(--surface-solid); }
 :root.native .backdrop, :root.lite .backdrop { background: rgba(3, 20, 18, .55); }
-:root.native .stagger > *, :root.lite .stagger > * { animation-duration: .3s; animation-delay: calc(min(var(--i, 0), 6) * 30ms); }
+:root.native .ring .fg, :root.lite .ring .fg { filter: none; }
+:root.native .stat::after, :root.lite .stat::after { display: none; }
 :root.native .drop .big-ico, :root.lite .drop .big-ico { animation: none; }
+:root.native .skel::after, :root.lite .skel::after { animation-duration: 1.8s; }
+:root.native .view.fade-in, :root.lite .view.fade-in { animation: fade .16s ease-out both; }
+:root.native .btn:active, :root.lite .btn:active, :root.native .bottom-nav a:active, :root.lite .bottom-nav a:active { opacity: .82; }
 .vlist .vr { contain: layout style; }
+button, a, .btn, input, select, textarea { touch-action: manipulation; }

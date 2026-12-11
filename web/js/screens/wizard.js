@@ -378,7 +378,14 @@ function step4(b) {
     hl.innerHTML = out;
     hl.scrollTop = ta.scrollTop;
   };
-  const autoGrow = () => { ta.style.height = 'auto'; ta.style.height = Math.max(170, ta.scrollHeight + 2) + 'px'; };
+  // تكبير المحرر: القياس الكامل فقط عند الحذف (التصغير)؛ عند الكتابة يكفي فحص الفائض — يتجنب إعادة تخطيط الصفحة مع كل حرف
+  let lastLen = 0;
+  const autoGrow = () => {
+    const len = ta.value.length;
+    if (len < lastLen) { ta.style.height = 'auto'; ta.style.height = Math.max(170, ta.scrollHeight + 2) + 'px'; }
+    else if (ta.scrollHeight > ta.clientHeight) ta.style.height = Math.max(170, ta.scrollHeight + 2) + 'px';
+    lastLen = len;
+  };
 
   const pvRender = () => renderPreview($('#pv', b), compiled);
   const statsDebounced = debounce(async () => {
@@ -389,13 +396,18 @@ function step4(b) {
     } catch (e) { console.error(e); }
   }, 350);
 
+  // ما يجب أن يتبع الحرف فورًا: التلوين وحجم المحرر. المعاينة والتحذيرات تُحدّث بعد توقف قصير عن الكتابة
+  const lateUpdate = debounce(() => {
+    pvRender();
+    renderUnknown(b, compiled, ta);
+    foot('التالي: الإرسال', canNext4(compiled));
+  }, 140);
   const onChange = () => {
     W.tpl = ta.value;
     compiled = compile(W.tpl, a.headers);
-    paint(); autoGrow(); pvRender();
-    renderUnknown(b, compiled, ta);
+    paint(); autoGrow();
+    lateUpdate();
     statsDebounced();
-    foot('التالي: الإرسال', canNext4(compiled));
   };
 
   // ── إكمال تلقائي ──

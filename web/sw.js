@@ -1,5 +1,5 @@
 // Service Worker: يعمل بدون إنترنت (cache-first للواجهة + تحديث في الخلفية)
-const VERSION = 'rasael-v3';
+const VERSION = 'rasael-v4';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'icons/icon.svg', 'icons/icon-192.png',
   'js/app.js', 'js/ui.js', 'js/db.js', 'js/state.js', 'js/bridge.js', 'js/campaign.js', 'js/excel.js', 'js/report.js', 'vendor/exceljs.min.js',

@@ -31,6 +31,7 @@ export function mount(view) {
       <p class="xs muted mt-s">كل البيانات مخزنة محليًا على جهازك (IndexedDB) ولا تُرسل لأي خادم.</p></div>
     <div class="card"><div class="card-title"><span class="ico">${icon('info')}</span><h2>حول</h2></div>
       <p class="small">رسائل — الإصدار <span class="num">${esc(bridge.appVersion())}</span></p>
+      <p class="small muted">تطوير وبرمجة: <b style="color:var(--text)">أبو عمر البيك</b><br>© <span class="num">${new Date().getFullYear()}</span> جميع الحقوق محفوظة</p>
       <div class="row wrap mt-s"><a class="btn ghost sm" href="${REPO_URL}" target="_blank" rel="noopener">${icon('external')} المستودع</a>${isNative ? '' : `<a class="btn soft sm" href="${APK_URL}">${icon('download')} تحميل التطبيق</a>`}</div></div>
   </div>`;
   stagger($('#sb', view));

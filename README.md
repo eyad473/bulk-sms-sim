@@ -118,3 +118,7 @@ node tests/native-mock.mjs             # اختبار مسار أندرويد ب
 MIT — المكتبات المضمّنة: SheetJS (Apache-2.0)، IBM Plex Sans Arabic (OFL-1.1).
 
 </div>
+
+---
+
+<p align="center">© 2026 رسائل — جميع الحقوق محفوظة · تطوير وبرمجة: <b>أبو عمر البيك</b></p>

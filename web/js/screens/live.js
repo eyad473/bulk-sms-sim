@@ -86,11 +86,15 @@ export async function mount(view, [cid]) {
   };
   vl.addEventListener('scroll', () => drawRows(false), { passive: true });
 
+  let lastFilters = '';
   const drawFilters = () => {
     const cn = c.counts;
-    $('#filters', view).innerHTML = FILTERS.map(([k, t]) => `<button data-f="${k}" class="${filter === k ? 'on' : ''}">${t} <span class="n num">${fmt(k === 'all' ? c.total : cn[k] || 0)}</span></button>`).join('');
-    $$('#filters button', view).forEach((x) => x.addEventListener('click', () => { filter = x.dataset.f; drawFilters(); rebuildIdx(); }));
+    const h = FILTERS.map(([k, t]) => `<button data-f="${k}" class="${filter === k ? 'on' : ''}">${t} <span class="n num">${fmt(k === 'all' ? c.total : cn[k] || 0)}</span></button>`).join('');
+    if (h === lastFilters) return;
+    lastFilters = h;
+    $('#filters', view).innerHTML = h;
   };
+  $('#filters', view).addEventListener('click', (e) => { const x = e.target.closest('[data-f]'); if (!x) return; filter = x.dataset.f; drawFilters(); rebuildIdx(); });
   $('#q', view).addEventListener('input', (e) => { query = e.target.value; rebuildIdx(); });
 
   const avgInterval = () => {
@@ -98,16 +102,19 @@ export async function mount(view, [cid]) {
     if (done.length >= 3) return (done[done.length - 1] - done[0]) / (done.length - 1);
     return c.delayMs + 1500;
   };
+  let lastCtrl = '', lastBadge = '';
+  $('#ctrls', view).addEventListener('click', (e) => { const x = e.target.closest('[data-a]'); if (x && !x.disabled) action(x.dataset.a); });
   const drawControls = () => {
     const st = c.state, cn = c.counts;
     const running = st === 'running', paused = st === 'paused', finished = st === 'done' || st === 'cancelled';
-    $('#stBadge', view).innerHTML = `<span class="badge ${st === 'done' ? 'ok' : st === 'cancelled' ? 'err' : paused ? 'warn' : 'info'}">${running ? '<span class="st sending" style="padding:0;background:none"></span>' : ''}${STATE_AR[st] || st}</span>`;
-    $('#ctrls', view).innerHTML = `${running && c.mode === 'native' ? `<button class="btn" data-a="pause">${icon('pause')} إيقاف مؤقت</button>` : ''}
+    const badge = `<span class="badge ${st === 'done' ? 'ok' : st === 'cancelled' ? 'err' : paused ? 'warn' : 'info'}">${running ? '<span class="st sending" style="padding:0;background:none"></span>' : ''}${STATE_AR[st] || st}</span>`;
+    if (badge !== lastBadge) { lastBadge = badge; $('#stBadge', view).innerHTML = badge; }
+    const ctrlHtml = `${running && c.mode === 'native' ? `<button class="btn" data-a="pause">${icon('pause')} إيقاف مؤقت</button>` : ''}
       ${paused ? `<button class="btn primary" data-a="resume">${icon('play')} استئناف</button>` : ''}
       ${!finished ? `<button class="btn danger" data-a="cancel">${icon('stop')} إلغاء</button>` : ''}
       ${cn.failed && (finished || c.mode === 'manual') ? `<button class="btn soft" data-a="retry">${icon('retry')} إعادة إرسال الفاشل <span class="badge err num">${fmt(cn.failed)}</span></button>` : ''}
       <button class="btn ghost" data-a="export">${icon('download')} تقرير Excel</button>`;
-    $$('#ctrls [data-a]', view).forEach((x) => x.addEventListener('click', () => action(x.dataset.a)));
+    if (ctrlHtml !== lastCtrl) { lastCtrl = ctrlHtml; $('#ctrls', view).innerHTML = ctrlHtml; }
   };
   const drawStats = () => {
     const cn = c.counts, tot = c.total || 1;

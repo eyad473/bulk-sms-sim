@@ -28,6 +28,7 @@ function renderNav() {
     : `<a href="#/${n.r}" data-r="${n.r}">${icon(n.i)}<span>${n.t}</span></a>`).join('');
   const side = [NAV[0], NAV[2], NAV[1], NAV[3], NAV[4]];
   $('#sideNav').innerHTML = side.map((n) => `<a href="#/${n.r}" data-r="${n.r}">${icon(n.i)}<span>${n.t}</span></a>`).join('');
+  const cy = document.getElementById('cYear'); if (cy) cy.textContent = new Date().getFullYear();
   $('#sideFoot').innerHTML = isNative
     ? `<div class="card flat small" style="padding:12px"><div class="row">${icon('shield')}<b>محرك الإرسال متصل</b></div><div class="muted xs mt-s">الإصدار ${esc(bridge.appVersion())}</div></div>`
     : `<a class="card flat app-cta small" style="display:block;padding:14px" href="${APK_URL}"><div class="row">${icon('download')}<b>حمّل التطبيق</b></div><p class="xs mt-s">للإرسال التلقائي من شرائحك</p></a>`;

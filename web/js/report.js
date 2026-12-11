@@ -64,7 +64,7 @@ function newSheet(wb, name, tabColor, cols) {
     views: [{ rightToLeft: true, showGridLines: false }],
     properties: { tabColor: { argb: tabColor }, defaultRowHeight: 20 },
     pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } },
-    headerFooter: { oddFooter: '&C&"Arial"&9&P / &N' },
+    headerFooter: { oddFooter: '&R&"Arial"&8رسائل — أبو عمر البيك&L&"Arial"&9&P / &N' },
   });
   ws.columns = cols.map((w) => ({ width: w }));
   return ws;
@@ -186,7 +186,7 @@ export async function buildCampaignReport(c, msgs, { simName, errText } = {}) {
   const sim = (m) => (m.slot != null ? `SIM ${m.slot + 1}` : c.mode === 'manual' ? 'يدوي' : '—');
   const reason = (m) => (m.status === 'failed' ? (errText ? errText(m.code, m.err) : m.err || m.code || '') : '');
   const STATE = { running: 'قيد الإرسال', paused: 'متوقفة مؤقتًا', cancelled: 'أُلغيت', done: 'مكتملة' };
-  const subtitle = `رسائل · نظام الرسائل الجماعية    |    أُنشئ التقرير: ${fmtStamp(Date.now())}`;
+  const subtitle = `رسائل · تطوير أبو عمر البيك    |    أُنشئ التقرير: ${fmtStamp(Date.now())}`;
 
   /* ═══ 1) الملخص ═══ */
   const S = newSheet(wb, 'الملخص', C.brand, [16, 16, 16, 16, 16, 16, 16, 16, 16, 16]);

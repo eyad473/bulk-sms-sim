@@ -2,6 +2,8 @@
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** وضع السلاسة: داخل التطبيق وعلى الهواتف — بدون تأثيرات ثقيلة (انتقالات الشاشة، التموج، العدّادات المتحركة) */
+export const fast = () => { const c = document.documentElement.classList; return c.contains('native') || c.contains('lite'); };
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
@@ -27,6 +29,7 @@ export function el(tag, attrs = {}, inner = '') {
 }
 
 export function stagger(root) {
+  if (!root || fast()) return;
   [...root.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 12)));
   root.classList.add('stagger');
 }
@@ -45,7 +48,7 @@ export function toast(msg, type = 'info', ms = 3200) {
 export function initRipple() {
   document.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('.btn, .sim-card, .bottom-nav a, .side-nav a, .seg button, .tabs button');
-    if (!b || reduced()) return;
+    if (!b || reduced() || fast()) return;
     const r = b.getBoundingClientRect();
     const d = Math.max(r.width, r.height);
     const s = el('span', { class: 'ripple' });
@@ -63,7 +66,7 @@ export function countUp(node, to, { dur = 900, suffix = '', decimals = 0 } = {})
   const from = Number(node.dataset.val || 0);
   node.dataset.val = to;
   const f = (v) => (decimals ? v.toFixed(decimals) : fmt(v)) + suffix;
-  if (reduced() || from === to) { node.textContent = f(to); return; }
+  if (reduced() || fast() || from === to) { node.textContent = f(to); return; }
   const t0 = performance.now();
   const step = (t) => {
     const p = Math.min(1, (t - t0) / dur);
@@ -100,11 +103,12 @@ export function confetti() {
   if (reduced()) return;
   const cv = $('#confetti');
   const ctx = cv.getContext('2d');
-  const dpr = devicePixelRatio || 1;
+  const lite = fast();
+  const dpr = lite ? 1 : devicePixelRatio || 1; // على الهاتف: دقة 1× تكفي لقصاصات ملونة وتوفر ~85% من الرسم
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
   ctx.scale(dpr, dpr);
   const colors = ['#2cc3ac', '#0b8577', '#8b7dff', '#fbbf24', '#f472b6', '#60a5fa'];
-  const P = Array.from({ length: 180 }, () => ({
+  const P = Array.from({ length: lite ? 70 : 180 }, () => ({
     x: innerWidth / 2 + (Math.random() - 0.5) * 120, y: innerHeight * 0.35,
     vx: (Math.random() - 0.5) * 16, vy: -Math.random() * 15 - 5, r: Math.random() * 6 + 4,
     c: colors[(Math.random() * colors.length) | 0], a: Math.random() * Math.PI, va: (Math.random() - 0.5) * 0.3, s: Math.random() > 0.5,
@@ -112,14 +116,14 @@ export function confetti() {
   const t0 = performance.now();
   (function frame(t) {
     ctx.clearRect(0, 0, innerWidth, innerHeight);
-    const life = (t - t0) / 3200;
+    const life = (t - t0) / (lite ? 2200 : 3200);
     for (const p of P) {
       p.vy += 0.35; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.a += p.va;
       ctx.save(); ctx.globalAlpha = Math.max(0, 1 - life); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c;
       if (p.s) ctx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); else { ctx.beginPath(); ctx.arc(0, 0, p.r / 2.4, 0, 7); ctx.fill(); }
       ctx.restore();
     }
-    if (life < 1) requestAnimationFrame(frame); else ctx.clearRect(0, 0, innerWidth, innerHeight);
+    if (life < 1) requestAnimationFrame(frame); else { ctx.clearRect(0, 0, innerWidth, innerHeight); cv.width = cv.height = 0; }
   })(t0);
 }
 
@@ -175,6 +179,13 @@ export function promptDlg(title, value = '', placeholder = '') {
 /* ─── انتقال الشاشات ─── */
 export function transition(update) {
   const view = $('#view');
+  if (fast()) {
+    // تبديل فوري مع ظهور خفيف بالشفافية فقط (رخيص على المعالج الرسومي)
+    update();
+    view.classList.remove('fade-in');
+    requestAnimationFrame(() => view.classList.add('fade-in'));
+    return Promise.resolve();
+  }
   if (document.startViewTransition && !reduced()) {
     const t = document.startViewTransition(update);
     t.ready.catch(() => {});
