@@ -17,6 +17,7 @@
   // تطبيق الثيم قبل الرسم لتجنب الوميض
   try { var t = localStorage.getItem('theme') || 'auto'; document.documentElement.dataset.theme = t; } catch (e) {}
   if (window.AndroidSMS) document.documentElement.classList.add('native');
+  else if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('lite');
 </script>
 </head>
 <body>

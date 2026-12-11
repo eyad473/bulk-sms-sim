@@ -87,13 +87,21 @@ svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; s
 
 /* ═══ الخلفية: mesh gradient متحرك ببطء ═══ */
 .mesh { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: var(--bg); }
-.mesh i { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(80px); opacity: .55; will-change: transform; }
-.mesh i:nth-child(1) { background: radial-gradient(circle, #2cc3ac 0%, transparent 65%); top: -20vmax; right: -15vmax; animation: m1 38s var(--ease) infinite alternate; }
-.mesh i:nth-child(2) { background: radial-gradient(circle, #8b7dff 0%, transparent 65%); bottom: -25vmax; left: -20vmax; opacity: .35; animation: m2 46s var(--ease) infinite alternate; }
-.mesh i:nth-child(3) { background: radial-gradient(circle, #5eead4 0%, transparent 60%); top: 30%; left: 35%; width: 40vmax; height: 40vmax; opacity: .3; animation: m3 52s var(--ease) infinite alternate; }
-.mesh i:nth-child(4) { background: radial-gradient(circle, #fbbf24 0%, transparent 60%); top: 60%; right: 10%; width: 30vmax; height: 30vmax; opacity: .14; animation: m1 60s var(--ease) infinite alternate-reverse; }
+.mesh i { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; opacity: .55; }
+.mesh i:nth-child(1) { background: radial-gradient(circle, #2cc3ac 0%, transparent 65%); top: -20vmax; right: -15vmax;  }
+.mesh i:nth-child(2) { background: radial-gradient(circle, #8b7dff 0%, transparent 65%); bottom: -25vmax; left: -20vmax; opacity: .35;  }
+.mesh i:nth-child(3) { background: radial-gradient(circle, #5eead4 0%, transparent 60%); top: 30%; left: 35%; width: 40vmax; height: 40vmax; opacity: .3;  }
+.mesh i:nth-child(4) { background: radial-gradient(circle, #fbbf24 0%, transparent 60%); top: 60%; right: 10%; width: 30vmax; height: 30vmax; opacity: .14;  }
 :root[data-theme="dark"] .mesh i { opacity: .22; }
 @media (prefers-color-scheme: dark) { :root[data-theme="auto"] .mesh i { opacity: .22; } }
+/* الحركة فقط على أجهزة الكمبيوتر — على الهاتف الخلفية ثابتة لتوفير المعالج والبطارية */
+@media (hover: hover) and (pointer: fine) {
+  :root:not(.native) .mesh i { will-change: transform; }
+  :root:not(.native) .mesh i:nth-child(1) { animation: m1 38s var(--ease) infinite alternate; }
+  :root:not(.native) .mesh i:nth-child(2) { animation: m2 46s var(--ease) infinite alternate; }
+  :root:not(.native) .mesh i:nth-child(3) { animation: m3 52s var(--ease) infinite alternate; }
+  :root:not(.native) .mesh i:nth-child(4) { animation: m1 60s var(--ease) infinite alternate-reverse; }
+}
 @keyframes m1 { to { transform: translate(-12vmax, 14vmax) scale(1.15); } }
 @keyframes m2 { to { transform: translate(16vmax, -10vmax) scale(1.2); } }
 @keyframes m3 { to { transform: translate(-18vmax, -12vmax) scale(.85); } }
@@ -167,8 +175,8 @@ svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; s
 ::view-transition-old(main) { animation: vt-out .22s var(--ease) both; }
 ::view-transition-new(main) { animation: vt-in .38s var(--ease) both; }
 .view { view-transition-name: main; }
-@keyframes vt-out { to { opacity: 0; transform: translateY(-8px) scale(.99); filter: blur(3px); } }
-@keyframes vt-in { from { opacity: 0; transform: translateY(14px) scale(.99); filter: blur(3px); } }
+@keyframes vt-out { to { opacity: 0; transform: translateY(-8px); } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(14px); } }
 .view.css-enter { animation: vt-in .4s var(--ease) both; }
 
 /* دخول متتابع */
@@ -192,7 +200,7 @@ svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; s
 
 .card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 18px;
-  box-shadow: var(--shadow); -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%);
+  box-shadow: var(--shadow);
   position: relative;
 }
 .card.pad-l { padding: 24px; }
@@ -493,3 +501,14 @@ table.t tr.above td { opacity: .45; }
   .mesh i { animation: none !important; }
   ::view-transition-old(main), ::view-transition-new(main) { animation: none !important; }
 }
+
+/* ═══ وضع خفيف للهاتف والتطبيق: بدون تمويه خلفي (أثقل شيء على WebView) ═══ */
+:root.native, :root.lite { --surface: rgba(255, 255, 255, .9); }
+:root.native[data-theme="dark"], :root.lite[data-theme="dark"] { --surface: rgba(16, 38, 36, .92); }
+@media (prefers-color-scheme: dark) { :root.native[data-theme="auto"], :root.lite[data-theme="auto"] { --surface: rgba(16, 38, 36, .92); } }
+:root.native .glass, :root.lite .glass, :root.native .backdrop, :root.lite .backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root.native .glass, :root.lite .glass { background: var(--surface-solid); }
+:root.native .backdrop, :root.lite .backdrop { background: rgba(3, 20, 18, .55); }
+:root.native .stagger > *, :root.lite .stagger > * { animation-duration: .3s; animation-delay: calc(min(var(--i, 0), 6) * 30ms); }
+:root.native .drop .big-ico, :root.lite .drop .big-ico { animation: none; }
+.vlist .vr { contain: layout style; }
