@@ -93,6 +93,9 @@ jobs:
           REPO: ${{ github.repository }}
           APK: rasael.apk
           OUT: dist
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "${KEYSTORE_FILE:-}" ]; then
             bash scripts/make_update.sh
