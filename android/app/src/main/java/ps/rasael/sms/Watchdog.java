@@ -22,6 +22,7 @@ public class Watchdog extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent intent) {
         String a = intent != null ? intent.getAction() : null;
+        if (!ACTION_TICK.equals(a)) Scheduler.rearmAll(c); // إعادة تشغيل الهاتف أو تحديث التطبيق: أعد ضبط الحملات المجدولة
         JSONObject act = CampaignStore.loadActive(c);
         boolean running = act != null && "running".equals(act.optString("state"));
         if (!running) { cancel(c); return; }

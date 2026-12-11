@@ -28,7 +28,7 @@ const FILTER_SUGG = [
 // حالة المعالج تبقى في الذاكرة أثناء التنقل بين الشاشات
 let W = fresh();
 function fresh() {
-  return { step: 0, maxStep: 0, file: null, sheets: [], analysis: null, phoneMode: 'single', phonePrimary: -1, nameCol: -1, report: null, tpl: '', stats: null, skipVars: new Set(), preview: 0, sim: null, delaySec: S.delaySec || 6, name: '', tableView: false };
+  return { step: 0, maxStep: 0, file: null, sheets: [], analysis: null, phoneMode: 'single', phonePrimary: -1, nameCol: -1, report: null, tpl: '', stats: null, skipVars: new Set(), preview: 0, sim: null, delaySec: S.delaySec || 6, name: '', tableView: false, source: null, when: 'now', at: null };
 }
 
 let view, unsubs = [];
@@ -39,6 +39,8 @@ export function mount(v) {
   view = v;
   W.delaySec = W.delaySec || S.delaySec;
   render();
+  const reuse = sessionStorage.getItem('reuse');
+  if (reuse) { sessionStorage.removeItem('reuse'); reuseFrom(reuse); }
   window.__screenBack = () => { if (W.step > 0) { setStep(W.step - 1); return true; } return false; };
   return () => { window.__screenBack = null; unsubs.forEach((f) => f()); unsubs = []; };
 }
@@ -113,7 +115,16 @@ function step1(b) {
   foot(W.analysis ? 'التالي' : '', !!W.analysis);
 }
 
-async function load(file) {
+/** حملة جديدة بنفس ملف حملة سابقة: نفس الورقة والعناوين والأعمدة، والانتقال مباشرة لتقرير الأرقام */
+async function reuseFrom(cid) {
+  const f = await db.get('files', cid).catch(() => null);
+  if (!f) { toast('الملف الأصلي لهذه الحملة غير محفوظ', 'err'); return; }
+  W = fresh();
+  render();
+  await load(new File([f.data], f.name), f.config || {});
+}
+
+async function load(file, preset = null) {
   if (!/\.(xlsx|xls|xlsm|csv|tsv|txt)$/i.test(file.name)) { toast('نوع الملف غير مدعوم', 'err'); return; }
   const prog = $('#prog', view);
   prog.classList.remove('hidden');
@@ -121,16 +132,36 @@ async function load(file) {
   try {
     set(0, 'قراءة الملف من الجهاز');
     const buf = await readFileBuffer(file, (p) => set(p * 0.12));
+    const keep = buf.slice(0); // نسخة للحفظ مع الحملة (الأصل يُنقل إلى العامل)
     const res = await parseFile(buf, file.name, phoneSettings(), (p, l) => set(0.12 + p * 0.88, l));
     W = fresh();
+    W.source = { data: keep, name: file.name };
     W.file = { name: file.name, size: file.size, encoding: res.encoding, delimiter: res.delimiter, ms: res.ms };
     W.sheets = res.sheets;
     W.sheet = res.suggested;
     W.suggested = res.suggested;
     W.name = file.name.replace(/\.[^.]+$/, '');
     setAnalysis(res.analysis);
-    toast(`تم تحليل ${fmt(res.analysis.rows.length)} صفًا في ${(res.ms / 1000).toFixed(1)} ث`, 'ok');
-    W.step = 1; W.maxStep = 1;
+    if (preset) {
+      // نفس إعدادات الحملة السابقة
+      if (preset.sheet != null && (preset.sheet !== W.sheet || preset.headerRow !== A().headerRow || preset.headerRows !== A().headerRows)) {
+        W.sheet = preset.sheet;
+        setAnalysis(await analyzeSheet(preset.sheet, preset.headerRow, preset.headerRows ?? 1));
+      }
+      const n = A().headers.length, ok = (i) => Number.isInteger(i) && i >= -1 && i < n;
+      if (ok(preset.phonePrimary) && preset.phonePrimary >= 0) W.phonePrimary = preset.phonePrimary;
+      if (['single', 'first', 'both'].includes(preset.phoneMode)) W.phoneMode = preset.phoneMode;
+      if (ok(preset.nameCol)) W.nameCol = preset.nameCol;
+      if (preset.tpl) W.tpl = preset.tpl;
+      if (preset.sim != null) W.sim = preset.sim;
+      if (preset.delaySec) W.delaySec = preset.delaySec;
+      W.name = `${preset.name || W.name} — ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' })}`;
+      toast('تم تحميل نفس الملف والإعدادات — عدّل الرسالة وأرسل', 'ok', 4500);
+      W.step = 2; W.maxStep = 2;
+    } else {
+      toast(`تم تحليل ${fmt(res.analysis.rows.length)} صفًا في ${(res.ms / 1000).toFixed(1)} ث`, 'ok');
+      W.step = 1; W.maxStep = 1;
+    }
     transition(() => render());
   } catch (e) {
     console.error(e);
@@ -678,6 +709,20 @@ async function step5(b) {
         <div class="row"><input class="input ltr" id="myPhone" inputmode="tel" placeholder="05XXXXXXXX" value="${esc(S.myPhone || '')}" style="text-align:left"><button class="btn soft" id="testBtn">${icon('send')} أرسل</button></div>
         <p class="small muted mt-s">يُرسل الرسالة كما ستظهر للمستلم الأول (${esc(recs[0]?.name || '')}) إلى رقمك للتأكد.</p></div>
     </div>
+    ${isNative ? `<div class="card" id="whenCard"><div class="card-title"><span class="ico">${icon('calendar')}</span><h3>وقت الإرسال</h3></div>
+      <div class="seg" id="when"><button data-w="now" class="${W.when === 'now' ? 'on' : ''}">${icon('send')} الآن</button><button data-w="later" class="${W.when === 'later' ? 'on' : ''}">${icon('clock')} جدولة لوقت محدد</button></div>
+      <div id="whenBody" class="${W.when === 'later' ? '' : 'hidden'} mt">
+        <div class="row wrap" style="gap:10px;align-items:flex-end">
+          <div class="field" style="margin:0"><label for="atDate">اليوم</label><input class="input num" type="date" id="atDate"></div>
+          <div class="field" style="margin:0"><label for="atTime">الساعة</label><input class="input num" type="time" id="atTime"></div>
+        </div>
+        <div class="row wrap mt-s" style="gap:6px" id="quick">
+          <button class="btn ghost sm" data-q="30">بعد نصف ساعة</button><button class="btn ghost sm" data-q="60">بعد ساعة</button>
+          <button class="btn ghost sm" data-q="t8">غدًا 8:00 ص</button><button class="btn ghost sm" data-q="t11">غدًا 11:00 ص</button>
+        </div>
+        <p class="small mt-s" id="atText"></p>
+        <p class="xs muted">${icon('shield')} تبدأ الحملة تلقائيًا في الوقت المحدد حتى لو كان التطبيق مغلقًا والشاشة مطفأة. إن كانت حملة أخرى قيد الإرسال تبدأ هذه بعد انتهائها.</p>
+      </div></div>` : ''}
     <div class="card"><div class="card-title"><span class="ico">${icon('checks')}</span><h3>الملخص النهائي</h3></div>
       <div class="field mb"><label for="cname">اسم الحملة</label><input class="input" id="cname" value="${esc(W.name)}"></div>
       <div class="grid g3" id="summary"></div>
@@ -691,10 +736,54 @@ async function step5(b) {
     $('#summary', b).innerHTML = it('الملف', esc(W.file.name), 'sheet') + it('المستلمون', `<span class="num">${fmt(recs.length)}</span>`, 'user')
       + it('الأجزاء المتوقعة', `<span class="num">${fmt(segs)}</span>`, 'coins') + it('الشريحة', esc(simLabel()), 'sim')
       + it('الفاصل', `<span class="num">${W.delaySec}</span> ث`, 'clock') + it('المدة التقديرية', dur(eta), 'history')
+      + (W.when === 'later' && W.at ? it('يبدأ في', esc(fmtAt(W.at)), 'calendar') : '')
       + (W.skipVars.size ? it('مستبعدون (قيم فارغة)', `<span class="num">${fmt(recipients().length - recs.length)}</span>`, 'x') : '')
       + (W.report.duplicates.length ? (W.report.dupMode === 'skip' ? it('مكرر مستبعد', `<span class="num">${fmt(W.report.duplicates.length)}</span>`, 'copy') : it('أرقام مشتركة (تُرسل لكل صف)', `<span class="num">${fmt(W.report.sharedGroups)}</span>`, 'copy')) : '');
   };
   summary();
+  // ── وقت الإرسال ──
+  if (isNative) {
+    const pad = (n) => String(n).padStart(2, '0');
+    const setAt = (t) => {
+      W.at = t;
+      const d = new Date(t);
+      $('#atDate', b).value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      $('#atTime', b).value = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      drawAt();
+    };
+    const drawAt = () => {
+      const el = $('#atText', b);
+      if (!W.at) { el.textContent = ''; return; }
+      const mins = Math.round((W.at - Date.now()) / 60000);
+      el.innerHTML = mins < 1 ? `<span style="color:var(--err)">${icon('alert')} الوقت المحدد مضى — اختر وقتًا لاحقًا</span>`
+        : `${icon('calendar')} تبدأ <b>${esc(fmtAt(W.at))}</b> <span class="muted">(بعد ${fmtMins(mins)})</span>`;
+      $('#start', b).innerHTML = W.when === 'later' ? `${icon('clock')} جدولة الإرسال` : `${icon('send')} ابدأ الإرسال`;
+      summary();
+    };
+    const fromInputs = () => {
+      const dv = $('#atDate', b).value, tv = $('#atTime', b).value;
+      if (!dv || !tv) return;
+      const [y, mo, da] = dv.split('-').map(Number), [h, mi] = tv.split(':').map(Number);
+      W.at = new Date(y, mo - 1, da, h, mi, 0, 0).getTime();
+      drawAt();
+    };
+    $('#atDate', b).addEventListener('change', fromInputs);
+    $('#atTime', b).addEventListener('change', fromInputs);
+    $$('#quick [data-q]', b).forEach((x) => x.addEventListener('click', () => {
+      const q = x.dataset.q;
+      if (q.startsWith('t')) { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(+q.slice(1), 0, 0, 0); setAt(d.getTime()); }
+      else setAt(Math.ceil((Date.now() + q * 60000) / 60000) * 60000);
+    }));
+    $$('#when [data-w]', b).forEach((x) => x.addEventListener('click', () => {
+      W.when = x.dataset.w;
+      $$('#when [data-w]', b).forEach((y) => y.classList.toggle('on', y === x));
+      $('#whenBody', b).classList.toggle('hidden', W.when !== 'later');
+      if (W.when === 'later' && !W.at) setAt(Math.ceil((Date.now() + 3600000) / 900000) * 900000);
+      else drawAt();
+      summary();
+    }));
+    if (W.when === 'later') { if (W.at) setAt(W.at); else setAt(Math.ceil((Date.now() + 3600000) / 900000) * 900000); }
+  }
   $$('[data-sim]', b).forEach((x) => x.addEventListener('click', () => { W.sim = x.dataset.sim === 'rotate' ? 'rotate' : +x.dataset.sim; step5(b); }));
   $('#perm', b)?.addEventListener('click', async () => { await bridge.requestPermissions(); step5(b); });
   $('#delay', b).addEventListener('input', (e) => { W.delaySec = +e.target.value; $('#dl', b).textContent = W.delaySec + ' ث'; summary(); });
@@ -725,7 +814,9 @@ async function start(b, recs, sims, simLabel) {
     if (!sims.length || W.sim == null) return toast('اختر شريحة', 'err');
     if (perm.battery === false) await askBackground();
   }
-  const ok = await confirmDlg('بدء الإرسال؟', `سيتم إرسال <b class="num">${fmt(recs.length)}</b> رسالة (<b class="num">${fmt(W.totalSegments ?? recs.length)}</b> جزء) من <b>${esc(simLabel)}</b> بفاصل <b class="num">${W.delaySec}</b> ثوانٍ.`, { ok: 'ابدأ الإرسال' });
+  const later = isNative && W.when === 'later';
+  if (later && (!W.at || W.at < Date.now() + 30000)) return toast('اختر وقتًا لاحقًا للجدولة', 'err');
+  const ok = await confirmDlg(later ? 'جدولة الحملة؟' : 'بدء الإرسال؟', `${later ? `تبدأ <b>${esc(fmtAt(W.at))}</b> تلقائيًا.<br>` : ''}سيتم إرسال <b class="num">${fmt(recs.length)}</b> رسالة (<b class="num">${fmt(W.totalSegments ?? recs.length)}</b> جزء) من <b>${esc(simLabel)}</b> بفاصل <b class="num">${W.delaySec}</b> ثوانٍ.`, { ok: later ? 'جدولة' : 'ابدأ الإرسال' });
   if (!ok) return;
   const btn = $('#start', b);
   btn.disabled = true;
@@ -736,7 +827,12 @@ async function start(b, recs, sims, simLabel) {
     const now = new Date();
     const list = recs.map((r) => ({ to: r.phone, name: r.name, row: r.rowNum, shared: r.shared, text: c.render(a.rows[r.row], r.rowNum, now).text }));
     const subIds = !isNative ? [] : W.sim === 'rotate' ? sims.map((s) => s.subId) : [W.sim];
-    const id = await createCampaign({ name: W.name || W.file.name, fileName: W.file.name, template: W.tpl, recipients: list, subIds, simLabel, delayMs: W.delaySec * 1000, segments: W.totalSegments ?? list.length });
+    const config = { sheet: W.sheet, headerRow: a.headerRow, headerRows: a.headerRows, phonePrimary: W.phonePrimary, phoneMode: W.phoneMode, nameCol: W.nameCol, tpl: W.tpl, sim: W.sim, delaySec: W.delaySec, name: W.name };
+    const id = await createCampaign({
+      name: W.name || W.file.name, fileName: W.file.name, template: W.tpl, recipients: list, subIds, simLabel, delayMs: W.delaySec * 1000, segments: W.totalSegments ?? list.length,
+      scheduleAt: later ? W.at : null, source: W.source ? { data: W.source.data, config } : null,
+    });
+    if (later) toast(`تمت الجدولة — تبدأ ${fmtAt(W.at)}`, 'ok', 5000);
     W = fresh();
     location.hash = '#/live/' + id;
   } catch (e) {
@@ -771,4 +867,17 @@ function askBackground() {
       setTimeout(() => { if (!done && document.visibilityState === 'visible') m.close(); }, 20000);
     };
   });
+}
+
+/** "غدًا 11:00 ص" / "اليوم 9:30 م" / "الأحد 12/14 8:00 ص" */
+export const fmtMins = (m) => (m >= 60 ? `${Math.floor(m / 60)} س${m % 60 ? ` و${m % 60} د` : ''}` : `${m} د`);
+export function fmtAt(t) {
+  const d = new Date(t), now = new Date();
+  const day0 = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day0(d) - day0(now)) / 86400000);
+  const h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0');
+  const time = `${h % 12 || 12}:${m} ${h < 12 ? 'ص' : 'م'}`;
+  const days = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  const dayTxt = diff === 0 ? 'اليوم' : diff === 1 ? 'غدًا' : `${days[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`;
+  return `${dayTxt} ${time}`;
 }

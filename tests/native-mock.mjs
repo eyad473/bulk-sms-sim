@@ -43,6 +43,20 @@ await p.addInitScript(() => {
     sendTest: () => JSON.stringify({ ok: true }),
     readLog: (cid, off) => { const l = log[cid] || []; return JSON.stringify({ events: l.slice(off), next: l.length }); },
     saveFile: (b64, name) => { window.__lastFile = { b64, name }; return 'Download/Rasael/' + name; },
+    scheduleCampaign: (cid, items, subs, delay, at) => { (window.__sched ||= {})[cid] = { items, subs, delay, at }; setTimeout(() => emit({ type: 'campaign', cid, state: 'scheduled', t: Date.now() }), 10); return JSON.stringify({ ok: true }); },
+    scheduled: () => JSON.stringify(Object.entries(window.__sched || {}).map(([cid, e]) => ({ cid, at: e.at }))),
+    cancelSchedule: (cid) => { delete window.__sched[cid]; emit({ type: 'campaign', cid, state: 'cancelled', t: Date.now() }); return JSON.stringify({ ok: true }); },
+    startScheduledNow: (cid) => { const e = window.__sched[cid]; delete window.__sched[cid]; window.AndroidSMS.startCampaign(cid, e.items, e.subs, e.delay); emit({ type: 'campaign', cid, state: 'running', t: Date.now() }); return JSON.stringify({ ok: true }); },
+    bridgeApi: () => 3,
+    webReady: () => {},
+    updateState: () => JSON.stringify(window.__upd || { versionName: '1.0.99', versionCode: 99, web: 0, pending: 0, busy: false, lastCheck: 0 }),
+    checkUpdate: () => setTimeout(() => {
+      const manifest = { versionCode: 120, versionName: '1.0.120', title: 'تحسينات كبيرة', notes: ['جدولة الحملات', 'حملة جديدة بنفس الملف'] };
+      window.__upd = { versionName: '1.0.99', versionCode: 99, web: 0, pending: 120, busy: false, lastCheck: Date.now(), manifest };
+      window.__sms({ type: 'update', kind: 'checked', manifest, webReady: 120, apkNewer: true });
+    }, 100),
+    applyWebUpdate: () => { window.__applied = true; return JSON.stringify({ ok: true }); },
+    installUpdate: () => {}, openInstallPermission: () => {},
     appVersion: () => '1.0.99', setStatusBar: () => {}, openExternal: () => {}, openBatterySettings: () => {},
   };
 });
@@ -93,6 +107,32 @@ await step('history export via native saveFile', async () => {
   if (buf[0] !== 0x50 || buf[1] !== 0x4b) throw new Error('not a zip');
   const fs = await import('fs'); fs.writeFileSync(OUT + '/native-report.xlsx', buf);
   console.log('   report', f.name, buf.length, 'bytes');
+});
+await step('reuse same file → schedule campaign', async () => {
+  await p.goto(BASE + '#/history'); await p.waitForSelector('[data-reuse]');
+  await p.click('[data-reuse]'); await p.waitForURL(/#\/new/); await p.waitForSelector('#tiles', { timeout: 15000 }); await p.waitForTimeout(400);
+  await p.click('[data-next]'); await p.waitForSelector('#ta'); await p.waitForTimeout(600);
+  const tpl = await p.inputValue('#ta'); if (!tpl.trim()) throw new Error('template not restored');
+  await p.click('[data-next]'); await p.waitForSelector('#whenCard');
+  await p.click('[data-w="later"]'); await p.click('[data-q="30"]'); await p.waitForTimeout(300);
+  const at = await p.textContent('#atText'); if (!at.trim()) throw new Error('no atText');
+  await p.locator('#whenCard').screenshot({ path: OUT + '/sched-card.png' });
+  await p.click('#start'); await p.click('[data-ok]'); await p.waitForURL(/live/);
+  await p.waitForSelector('.sched-card'); await p.waitForTimeout(400);
+  if (!(await p.textContent('#stBadge')).includes('مجدولة')) throw new Error('badge');
+  await p.screenshot({ path: OUT + '/sched-live.png' });
+  await p.click('[data-a="startNow"]');
+  await p.waitForFunction(() => document.querySelector('#stBadge')?.textContent.includes('مكتملة'), null, { timeout: 30000 });
+  if (await p.$('.sched-card')) throw new Error('sched card still shown');
+});
+await step('in-app updates: banner + settings card', async () => {
+  await p.goto(BASE + '#/settings'); await p.waitForSelector('#updCard');
+  await p.screenshot({ path: OUT + '/upd-before.png' });
+  await p.click('[data-upd-check]', { timeout: 5000 }); await p.waitForSelector('#updReady');
+  await p.waitForTimeout(400); await p.screenshot({ path: OUT + '/updates.png' }); await p.waitForSelector('[data-upd-apply]');
+  await p.waitForSelector('#updApk');
+  await p.click('#updReady [data-apply]'); await p.waitForTimeout(200);
+  if (!(await p.evaluate(() => window.__applied))) throw new Error('apply not called');
 });
 await b.close();
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'No errors');

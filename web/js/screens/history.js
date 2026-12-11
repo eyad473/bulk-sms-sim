@@ -27,10 +27,12 @@ export function mount(view) {
             <span><b class="num">${s + fl ? pct(s, s + fl) : 0}%</b> نجاح</span></div>
           <div class="minibar"><i style="width:${pct(d, tot)}%;background:var(--st-delivered)"></i><i style="width:${pct(s - d, tot)}%;background:var(--st-sent)"></i><i style="width:${pct(fl, tot)}%;background:var(--st-failed)"></i></div></a>
         <div class="row"><span class="badge ${c.state === 'done' ? 'ok' : c.state === 'cancelled' ? 'err' : c.state === 'paused' ? 'warn' : 'info'}">${STATE_AR[c.state] || c.state}</span>
+          ${c.hasFile ? `<button class="btn icon sm soft" data-reuse="${c.id}" title="حملة جديدة بنفس الملف">${icon('copy')}</button>` : ''}
           <button class="btn icon sm soft" data-exp="${c.id}" title="تصدير تقرير Excel">${icon('download')}</button>
           <button class="btn icon sm ghost" data-del="${c.id}" title="حذف">${icon('trash')}</button></div></div></div>`;
     }).join('');
     stagger(box);
+    $$('[data-reuse]', box).forEach((x) => x.addEventListener('click', () => { sessionStorage.setItem('reuse', x.dataset.reuse); location.hash = '#/new'; }));
     $$('[data-exp]', box).forEach((x) => x.addEventListener('click', async () => { try { await exportReport(x.dataset.exp); } catch (e) { toast('فشل التصدير: ' + e.message, 'err'); } }));
     $$('[data-del]', box).forEach((x) => x.addEventListener('click', async () => {
       const c = list.find((y) => y.id === x.dataset.del);

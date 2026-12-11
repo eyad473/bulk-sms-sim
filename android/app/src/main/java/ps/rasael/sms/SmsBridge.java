@@ -173,4 +173,46 @@ public class SmsBridge {
             }
         });
     }
+
+    /* ───────── الجدولة ───────── */
+    @JavascriptInterface
+    public String scheduleCampaign(String cid, String itemsJson, String subIdsJson, int delayMs, double atMs) {
+        try {
+            if (new JSONArray(itemsJson).length() == 0) return err("لا توجد رسائل");
+            if ((long) atMs < System.currentTimeMillis() - 60000) return err("الوقت المحدد مضى");
+            Scheduler.schedule(act, cid, itemsJson, new JSONArray(subIdsJson == null || subIdsJson.isEmpty() ? "[]" : subIdsJson), delayMs, (long) atMs);
+            return ok();
+        } catch (Exception e) { return err(String.valueOf(e.getMessage())); }
+    }
+
+    @JavascriptInterface public String cancelSchedule(String cid) { return Scheduler.cancel(act, cid) ? ok() : err("الحملة غير مجدولة"); }
+
+    @JavascriptInterface
+    public String startScheduledNow(String cid) { String e = Scheduler.startNow(act, cid); return e == null ? ok() : err(e); }
+
+    @JavascriptInterface public String scheduled() { return Scheduler.list(act).toString(); }
+
+    /* ───────── التحديثات الداخلية ───────── */
+    @JavascriptInterface public int bridgeApi() { return Updater.BRIDGE_API; }
+
+    @JavascriptInterface public String updateState() { return Updater.state(act).toString(); }
+
+    @JavascriptInterface public void checkUpdate(boolean autoWeb) { Updater.check(act, autoWeb); }
+
+    @JavascriptInterface
+    public String applyWebUpdate() {
+        if (!Updater.applyPending(act)) return err("لا يوجد تحديث جاهز");
+        act.runOnUiThread(act::reloadForUpdate);
+        return ok();
+    }
+
+    @JavascriptInterface public void installUpdate() { Updater.downloadAndInstallApk(act); }
+
+    @JavascriptInterface
+    public void openInstallPermission() {
+        act.runOnUiThread(() -> { try { act.startActivity(Updater.installPermissionIntent(act)); } catch (Exception ignored) {} });
+    }
+
+    /** الواجهة أقلعت بنجاح بهذه النسخة */
+    @JavascriptInterface public void webReady(int version) { Updater.confirmBoot(act, version); }
 }

@@ -69,6 +69,8 @@ window.__back = () => {
   return false;
 };
 
+import { initUpdates } from './updates.js';
+
 async function init() {
   await loadSettings();
   applyTheme(S.theme);
@@ -77,6 +79,7 @@ async function init() {
   addEventListener('hashchange', route);
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme(S.theme));
   await route();
+  initUpdates().catch((e) => console.error(e));
   if (isNative) {
     const n = await syncAll().catch((e) => { console.error(e); return 0; });
     if (n) toast(`تمت مزامنة ${n} حالة من خدمة الإرسال`, 'info');

@@ -49,6 +49,12 @@ jobs:
       - name: تنزيل المكتبات
         run: bash scripts/vendor.sh
 
+      - name: كتابة رقم نسخة الواجهة
+        run: |
+          BRIDGE=$(grep -oP 'BRIDGE_API = \K[0-9]+' android/app/src/main/java/ps/rasael/sms/Updater.java)
+          printf '{"web": %s, "bridge": %s}\n' "${{ github.run_number }}" "$BRIDGE" > web/version.json
+          cat web/version.json
+
       - name: نسخ الواجهة إلى assets
         run: |
           rm -rf android/app/src/main/assets/www
@@ -81,6 +87,20 @@ jobs:
           ls -la rasael.apk
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1); "$APKSIGNER" verify --print-certs rasael.apk | grep -E "DN|SHA-256" || true
 
+      - name: ملفات التحديث الداخلي (web.zip موقّع + update.json)
+        env:
+          RUN: ${{ github.run_number }}
+          REPO: ${{ github.repository }}
+          APK: rasael.apk
+          OUT: dist
+        run: |
+          if [ -n "${KEYSTORE_FILE:-}" ]; then
+            bash scripts/make_update.sh
+            cp dist/update.json dist/web.zip .
+          else
+            echo "::warning::بدون مفتاح التوقيع لا يمكن نشر تحديثات داخلية"
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: rasael-apk
@@ -92,7 +112,10 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: رسائل v1.0.${{ github.run_number }}
           make_latest: 'true'
-          files: rasael.apk
+          files: |
+            rasael.apk
+            update.json
+            web.zip
           body: |
             ## رسائل v1.0.${{ github.run_number }}
             تطبيق أندرويد لإرسال رسائل SMS جماعية مخصصة من ملفات Excel عبر شرائح هاتفك (SIM 1 / SIM 2).

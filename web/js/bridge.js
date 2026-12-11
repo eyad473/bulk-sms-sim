@@ -38,6 +38,19 @@ export const errText = (code, err) => ERR_AR[code] || err || (code ? `خطأ (${
 
 export const bridge = {
   isReady() { return isNative ? J(A.isReady(), {}) : { web: true }; },
+  has(fn) { return isNative && typeof A[fn] === 'function'; },
+  // الجدولة
+  scheduleCampaign(cid, items, subIds, delayMs, at) { return J(A.scheduleCampaign(cid, JSON.stringify(items), JSON.stringify(subIds || []), Math.round(delayMs), at), { ok: false }); },
+  cancelSchedule(cid) { return isNative && A.cancelSchedule ? J(A.cancelSchedule(cid), { ok: false }) : { ok: true }; },
+  startScheduledNow(cid) { return J(A.startScheduledNow(cid), { ok: false }); },
+  scheduled() { return isNative && A.scheduled ? J(A.scheduled(), []) : []; },
+  // التحديثات الداخلية
+  updateState() { return isNative && A.updateState ? J(A.updateState(), null) : null; },
+  checkUpdate(autoWeb = true) { if (isNative && A.checkUpdate) A.checkUpdate(!!autoWeb); },
+  applyWebUpdate() { return isNative && A.applyWebUpdate ? J(A.applyWebUpdate(), { ok: false }) : { ok: false }; },
+  installUpdate() { if (isNative && A.installUpdate) A.installUpdate(); },
+  openInstallPermission() { if (isNative && A.openInstallPermission) A.openInstallPermission(); },
+  webReady(v) { if (isNative && A.webReady) A.webReady(v | 0); },
   requestPermissions() {
     if (!isNative) return Promise.resolve({ web: true });
     return new Promise((res) => {

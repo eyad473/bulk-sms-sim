@@ -1,6 +1,6 @@
 // التخزين في IndexedDB: الحملات، الرسائل (فهرس حسب الحملة)، القوالب، الإعدادات
 const NAME = 'rasael';
-const VERSION = 1;
+const VERSION = 2;
 let dbp = null;
 
 export function open() {
@@ -20,6 +20,8 @@ export function open() {
       }
       if (!db.objectStoreNames.contains('templates')) db.createObjectStore('templates', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
+      // v2: الملف الأصلي لكل حملة (لإعادة الاستخدام)
+      if (!db.objectStoreNames.contains('files')) db.createObjectStore('files', { keyPath: 'cid' });
     };
     rq.onsuccess = () => res(rq.result);
     rq.onerror = () => rej(rq.error);
@@ -56,8 +58,9 @@ export async function messagesOf(cid) {
 
 export async function deleteCampaign(cid) {
   const db = await open();
-  const tx = db.transaction(['campaigns', 'messages'], 'readwrite');
+  const tx = db.transaction(['campaigns', 'messages', 'files'], 'readwrite');
   tx.objectStore('campaigns').delete(cid);
+  tx.objectStore('files').delete(cid);
   const idx = tx.objectStore('messages').index('cid');
   const rq = idx.openKeyCursor(IDBKeyRange.only(cid));
   rq.onsuccess = () => { const c = rq.result; if (c) { tx.objectStore('messages').delete(c.primaryKey); c.continue(); } };
@@ -89,5 +92,5 @@ export async function importAll(json) {
   }
 }
 export async function wipe() {
-  for (const s of ['campaigns', 'messages', 'templates', 'settings']) await clear(s);
+  for (const s of ['campaigns', 'messages', 'templates', 'settings', 'files']) await clear(s);
 }

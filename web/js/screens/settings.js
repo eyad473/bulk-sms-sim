@@ -4,6 +4,7 @@ import * as db from '../db.js';
 import { S, setSetting, DEFAULTS, APK_URL, REPO_URL } from '../state.js';
 import { isNative, bridge } from '../bridge.js';
 import { saveJson } from '../excel.js';
+import { settingsCard, bindSettingsCard } from '../updates.js';
 
 export function mount(view) {
   const sims = isNative ? bridge.getSims() : [];
@@ -29,6 +30,7 @@ export function mount(view) {
       <label class="btn soft">${icon('upload')} استيراد نسخة<input type="file" id="imp" accept=".json,application/json" hidden></label>
       <button class="btn danger" id="wipe">${icon('trash')} مسح كل البيانات</button></div>
       <p class="xs muted mt-s">كل البيانات مخزنة محليًا على جهازك (IndexedDB) ولا تُرسل لأي خادم.</p></div>
+    <div id="updSlot">${settingsCard()}</div>
     <div class="card"><div class="card-title"><span class="ico">${icon('info')}</span><h2>حول</h2></div>
       <p class="small">رسائل — الإصدار <span class="num">${esc(bridge.appVersion())}</span></p>
       <p class="small muted">تطوير وبرمجة: <b style="color:var(--text)">أبو عمر البيك</b><br>© <span class="num">${new Date().getFullYear()}</span> جميع الحقوق محفوظة</p>
@@ -71,4 +73,10 @@ export function mount(view) {
     toast('تم مسح البيانات', 'ok');
     setTimeout(() => location.reload(), 700);
   });
+  const slot = $('#updSlot', view);
+  const drawUpd = () => { if (!slot.isConnected) return; slot.innerHTML = settingsCard(); bindSettingsCard(slot, drawUpd); };
+  bindSettingsCard(slot, drawUpd);
+  const onUpd = () => drawUpd();
+  window.addEventListener('rasael:update', onUpd);
+  return () => window.removeEventListener('rasael:update', onUpd);
 }

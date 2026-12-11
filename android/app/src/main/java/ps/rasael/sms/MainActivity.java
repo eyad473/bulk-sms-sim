@@ -33,6 +33,8 @@ import androidx.webkit.WebViewAssetLoader;
 
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -48,6 +50,7 @@ public class MainActivity extends AppCompatActivity {
 
     private WebView web;
     private boolean ready = false;
+    private volatile File otaDir;
     private ValueCallback<Uri[]> fileCb;
     private ActivityResultLauncher<Intent> filePicker;
 
@@ -92,11 +95,22 @@ public class MainActivity extends AppCompatActivity {
         s.setTextZoom(100);
         s.setSupportZoom(false);
 
+        // نسخة واجهة جديدة لم تؤكد إقلاعها في المرة السابقة؟ ارجع للنسخة السليمة
+        Updater.rollbackIfUnconfirmed(this);
+        otaDir = Updater.activeDir(this);
+        if (Updater.probation(this) > 0) watchBoot(Updater.probation(this));
+
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .setDomain(HOST)
                 .addPathHandler("/assets/", path -> {
                     try {
-                        InputStream is = getAssets().open(path);
+                        InputStream is = null;
+                        // تحديث داخلي للواجهة (إن وُجد) له الأولوية على النسخة المضمّنة
+                        if (path.startsWith("www/") && otaDir != null) {
+                            File f = new File(otaDir, path.substring(4));
+                            if (f.getCanonicalPath().startsWith(otaDir.getCanonicalPath()) && f.isFile()) is = new FileInputStream(f);
+                        }
+                        if (is == null) is = getAssets().open(path);
                         String ext = path.contains(".") ? path.substring(path.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT) : "";
                         String mime = MIME.containsKey(ext) ? MIME.get(ext) : "application/octet-stream";
                         WebResourceResponse r = new WebResourceResponse(mime, "utf-8", is);
@@ -195,6 +209,27 @@ public class MainActivity extends AppCompatActivity {
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
             SmsService.command(this, SmsService.ACTION_RESUME);
         }
+    }
+
+    /** تفعيل تحديث الواجهة: إعادة تحميل من المجلد الجديد مع مراقبة الإقلاع */
+    void reloadForUpdate() {
+        otaDir = Updater.activeDir(this);
+        ready = false;
+        web.clearCache(false);
+        web.loadUrl(START);
+        int v = Updater.probation(this);
+        if (v > 0) watchBoot(v);
+    }
+
+    /** إن لم تؤكد الواجهة الجديدة إقلاعها خلال 20 ثانية → رجوع تلقائي للنسخة السابقة */
+    private void watchBoot(int version) {
+        web.postDelayed(() -> {
+            if (Updater.rollbackNow(this, version)) {
+                otaDir = Updater.activeDir(this);
+                web.loadUrl(START);
+                web.postDelayed(() -> Updater.event(this, "rolled-back", null), 3000);
+            }
+        }, 20000);
     }
 
     private boolean isNight() {

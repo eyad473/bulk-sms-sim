@@ -1,6 +1,7 @@
 // الإرسال المباشر: حلقة التقدم، العدادات، الهاتف، جدول افتراضي، التحكم
 import { $, $$, icon, esc, fmt, ring, setRing, countUp, toast, confirmDlg, modal, confetti, dur, dt, stagger } from '../ui.js';
-import { ensureLoaded, subscribe, setState, retryFailed, setManual, ST_AR, STATE_AR, sentCount, syncOne, flush } from '../campaign.js';
+import { ensureLoaded, subscribe, setState, retryFailed, setManual, ST_AR, STATE_AR, sentCount, syncOne, flush, cancelScheduled, startScheduledNow } from '../campaign.js';
+import { fmtAt, fmtMins } from './wizard.js';
 import { isNative, bridge, errText, smsLink } from '../bridge.js';
 import { saveXlsx } from '../excel.js';
 
@@ -111,7 +112,7 @@ export async function mount(view, [cid]) {
     if (badge !== lastBadge) { lastBadge = badge; $('#stBadge', view).innerHTML = badge; }
     const ctrlHtml = `${running && c.mode === 'native' ? `<button class="btn" data-a="pause">${icon('pause')} إيقاف مؤقت</button>` : ''}
       ${paused ? `<button class="btn primary" data-a="resume">${icon('play')} استئناف</button>` : ''}
-      ${!finished ? `<button class="btn danger" data-a="cancel">${icon('stop')} إلغاء</button>` : ''}
+      ${!finished && st !== 'scheduled' ? `<button class="btn danger" data-a="cancel">${icon('stop')} إلغاء</button>` : ''}
       ${cn.failed && (finished || c.mode === 'manual') ? `<button class="btn soft" data-a="retry">${icon('retry')} إعادة إرسال الفاشل <span class="badge err num">${fmt(cn.failed)}</span></button>` : ''}
       <button class="btn ghost" data-a="export">${icon('download')} تقرير Excel</button>`;
     if (ctrlHtml !== lastCtrl) { lastCtrl = ctrlHtml; $('#ctrls', view).innerHTML = ctrlHtml; }
@@ -122,7 +123,7 @@ export async function mount(view, [cid]) {
     setRing($('#ring', view), processed / tot, `${fmt(processed)} من ${fmt(c.total)}`);
     $$('[data-c]', view).forEach((n) => countUp(n, cn[n.dataset.c] || 0, { dur: 400 }));
     const remaining = (cn.queued || 0) + (cn.sending || 0);
-    $('#eta', view).textContent = c.state === 'done' ? 'اكتملت' : c.state === 'cancelled' ? 'أُلغيت' : c.state === 'paused' ? 'متوقفة' : remaining ? dur((remaining * avgInterval()) / 1000) : '—';
+    $('#eta', view).textContent = c.state === 'scheduled' ? 'مجدولة' : c.state === 'done' ? 'اكتملت' : c.state === 'cancelled' ? 'أُلغيت' : c.state === 'paused' ? 'متوقفة' : remaining ? dur((remaining * avgInterval()) / 1000) : '—';
   };
   const drawPhone = (animate) => {
     const cur = L.msgs.find((m) => m.status === 'sending') || L.msgs[c.cur] || L.msgs[0];
@@ -145,8 +146,23 @@ export async function mount(view, [cid]) {
     }
   };
   let doneShown = '';
+  const reuseBtn = () => (c.hasFile ? `<button class="btn soft" data-a="reuse">${icon('copy')} حملة جديدة بنفس الملف</button>` : '');
   const drawDone = () => {
     const box = $('#doneCard', view);
+    if (c.state === 'scheduled') {
+      const mins = Math.max(0, Math.round((c.scheduledAt - Date.now()) / 60000));
+      const key = `s:${mins}`;
+      if (key === doneShown) return;
+      doneShown = key;
+      box.innerHTML = `<div class="card sched-card"><div class="row wrap between" style="gap:14px">
+        <div class="row" style="gap:14px"><span class="done-ico">${icon('clock')}</span>
+          <div><h3>مجدولة — تبدأ ${esc(fmtAt(c.scheduledAt))}</h3>
+          <p class="small muted">${mins > 0 ? `بعد <b>${fmtMins(mins)}</b>` : 'تبدأ خلال لحظات'} · <b class="num">${fmt(c.total)}</b> رسالة · تبدأ تلقائيًا حتى لو كان التطبيق مغلقًا</p></div></div>
+        <div class="row wrap" style="gap:8px"><button class="btn primary" data-a="startNow">${icon('send')} ابدأ الآن</button><button class="btn danger" data-a="unschedule">${icon('x')} إلغاء الجدولة</button></div>
+      </div></div>`;
+      $$('[data-a]', box).forEach((x) => x.addEventListener('click', () => action(x.dataset.a)));
+      return;
+    }
     const finished = c.state === 'done' || c.state === 'cancelled';
     const key = finished ? `${c.state}:${c.counts.failed}:${c.counts.delivered}:${c.counts.sent}` : '';
     if (key === doneShown) return;
@@ -159,9 +175,10 @@ export async function mount(view, [cid]) {
         <div class="row" style="gap:14px"><span class="done-ico">${icon(c.state === 'done' ? 'checks' : 'stop')}</span>
           <div><h3>${c.state === 'done' ? 'اكتملت الحملة' : 'أُلغيت الحملة'}</h3>
           <p class="small muted">نجحت <b class="num" style="color:var(--ok)">${fmt(ok)}</b> · وصلت <b class="num">${fmt(cn.delivered || 0)}</b> · فشلت <b class="num" style="color:var(--err)">${fmt(cn.failed || 0)}</b> من <b class="num">${fmt(c.total)}</b></p>${shared ? `<p class="small" style="color:var(--warn)">${icon('copy')} رسائل على أرقام مشتركة: <b class="num">${fmt(shared)}</b> (أُرسلت كلها)</p>` : ''}</div></div>
-        <button class="btn primary lg" id="dlReport">${icon('download')} تنزيل تقرير Excel</button>
+        <div class="row wrap" style="gap:8px">${reuseBtn()}<button class="btn primary lg" id="dlReport">${icon('download')} تنزيل تقرير Excel</button></div>
       </div></div>`;
     $('#dlReport', box).addEventListener('click', () => action('export'));
+    $('[data-a="reuse"]', box)?.addEventListener('click', () => action('reuse'));
   };
   const drawManual = () => {
     const box = $('#manual', view);
@@ -183,6 +200,9 @@ export async function mount(view, [cid]) {
   async function action(a) {
     if (a === 'pause') { await setState(c.id, 'paused'); toast('أُوقف الإرسال مؤقتًا', 'warn'); }
     else if (a === 'resume') { await setState(c.id, 'running'); toast('استُؤنف الإرسال', 'ok'); }
+    else if (a === 'startNow') { const r = await startScheduledNow(c.id); toast(r.ok ? 'بدأ الإرسال' : r.error || 'تعذر البدء', r.ok ? 'ok' : 'warn', 5000); }
+    else if (a === 'unschedule') { if (await confirmDlg('إلغاء الجدولة؟', 'لن تُرسل هذه الحملة.', { ok: 'إلغاء الجدولة', danger: true })) { await cancelScheduled(c.id); toast('أُلغيت الجدولة', 'warn'); } }
+    else if (a === 'reuse') { sessionStorage.setItem('reuse', c.id); location.hash = '#/new'; }
     else if (a === 'cancel') { if (await confirmDlg('إلغاء الحملة؟', 'سيتوقف الإرسال وتبقى الرسائل المتبقية دون إرسال.', { ok: 'إلغاء الحملة', danger: true })) await setState(c.id, 'cancelled'); }
     else if (a === 'export') { const btns = $$('[data-a="export"], #dlReport', view); btns.forEach((x) => (x.disabled = true)); try { await exportReport(c.id); } catch (e) { console.error(e); toast('فشل التصدير: ' + e.message, 'err', 6000); } finally { btns.forEach((x) => (x.disabled = false)); } }
     else if (a === 'retry') {
@@ -221,7 +241,7 @@ export async function mount(view, [cid]) {
   };
   const clock = () => { const d = new Date(); const el = $('#clock', view); if (el) el.textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   clock();
-  const tick = setInterval(() => { clock(); drawStats(); }, 5000);
+  const tick = setInterval(() => { clock(); drawStats(); if (c.state === 'scheduled') drawDone(); }, 5000);
 
   rebuildIdx(); refresh(false);
   const off = subscribe((id, kind, ev) => {

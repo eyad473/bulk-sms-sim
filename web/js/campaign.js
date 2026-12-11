@@ -5,7 +5,7 @@ import { bumpDaily, S } from './state.js';
 
 export const RANK = { queued: 0, sending: 1, sent: 2, delivered: 3, failed: 3 };
 export const ST_AR = { queued: 'في الانتظار', sending: 'جارٍ الإرسال', sent: 'أُرسلت', delivered: 'وصلت', failed: 'فشلت' };
-export const STATE_AR = { running: 'قيد الإرسال', paused: 'متوقفة مؤقتًا', cancelled: 'أُلغيت', done: 'مكتملة', manual: 'يدوي' };
+export const STATE_AR = { running: 'قيد الإرسال', paused: 'متوقفة مؤقتًا', cancelled: 'أُلغيت', done: 'مكتملة', manual: 'يدوي', scheduled: 'مجدولة' };
 
 const live = new Map(); // cid → { c, msgs: [], dirty: Map }
 const subs = new Set();
@@ -79,6 +79,7 @@ function applyCampaign(L, ev) {
   const prev = L.c.state;
   L.c.state = ev.state;
   if (ev.state === 'done' || ev.state === 'cancelled') L.c.finishedAt = ev.t || Date.now();
+  if (ev.state === 'running' && prev === 'scheduled') { L.c.startedAt = ev.t || Date.now(); L.c.scheduledAt = L.c.scheduledAt || null; }
   L.cDirty = true;
   return prev !== ev.state;
 }
@@ -135,20 +136,27 @@ export async function syncOne(cid) {
 }
 
 /** إنشاء حملة وبدء الإرسال */
-export async function createCampaign({ name, fileName, template, recipients, subIds, simLabel, delayMs, segments }) {
+export async function createCampaign({ name, fileName, template, recipients, subIds, simLabel, delayMs, segments, scheduleAt = null, source = null }) {
   const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const now = Date.now();
   const c = {
     id, name, fileName, template, created: now, startedAt: now, total: recipients.length, segments,
-    subIds, simLabel, delayMs, state: 'running', mode: isNative ? 'native' : 'manual', counts: emptyCounts(recipients.length), logOffset: 0, cur: 0,
+    subIds, simLabel, delayMs, state: scheduleAt ? 'scheduled' : 'running', scheduledAt: scheduleAt || null, mode: isNative ? 'native' : 'manual', counts: emptyCounts(recipients.length), logOffset: 0, cur: 0,
+    hasFile: !!source,
   };
   const msgs = recipients.map((r, i) => ({ id: `${id}:${i}`, cid: id, i, to: r.to, name: r.name || '', text: r.text, row: r.row, shared: r.shared > 1 ? r.shared : 0, status: 'queued', a: 0, tQueued: now, sim: null }));
   await db.put('campaigns', c);
   await db.putMany('messages', msgs);
   live.set(id, { c, msgs, dirty: new Map() });
+  // حفظ الملف الأصلي وإعداداته لإعادة استخدامه في حملة لاحقة (تذكير ثم تأكيد…)
+  if (source) await db.put('files', { cid: id, name: fileName, data: source.data, config: source.config, created: now }).catch((e) => console.warn('file not saved', e));
   if (isNative) {
-    const res = bridge.startCampaign(id, msgs.map((m) => ({ i: m.i, to: m.to, text: m.text, a: 0 })), subIds, delayMs);
-    if (res && res.ok === false) throw new Error(res.error || 'تعذر بدء الخدمة');
+    const items = msgs.map((m) => ({ i: m.i, to: m.to, text: m.text, a: 0 }));
+    const res = scheduleAt ? bridge.scheduleCampaign(id, items, subIds, delayMs, scheduleAt) : bridge.startCampaign(id, items, subIds, delayMs);
+    if (res && res.ok === false) {
+      await removeCampaign(id);
+      throw new Error(res.error || 'تعذر بدء الخدمة');
+    }
   }
   return id;
 }
@@ -193,6 +201,18 @@ export async function setState(cid, state) {
 export async function removeCampaign(cid) {
   live.delete(cid);
   await db.deleteCampaign(cid);
+}
+
+/** الحملات المجدولة: إلغاء أو بدء فوري */
+export async function cancelScheduled(cid) {
+  const r = bridge.cancelSchedule(cid);
+  await handle({ type: 'campaign', cid, state: 'cancelled', t: Date.now() });
+  return r;
+}
+export async function startScheduledNow(cid) {
+  const r = bridge.startScheduledNow(cid);
+  if (r.ok) await handle({ type: 'campaign', cid, state: 'running', t: Date.now() });
+  return r;
 }
 
 export function sentCount(c) { return (c.counts.sent || 0) + (c.counts.delivered || 0); }

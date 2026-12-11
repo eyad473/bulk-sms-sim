@@ -513,9 +513,9 @@ table.t tr.above td { opacity: .45; }
 /* بطاقة اكتمال الحملة */
 .done-card { border-color: color-mix(in srgb, var(--ok) 40%, var(--border)); background: linear-gradient(135deg, var(--ok-bg), var(--surface)); }
 .done-card.cancelled { border-color: color-mix(in srgb, var(--err) 35%, var(--border)); background: linear-gradient(135deg, var(--err-bg), var(--surface)); }
-.done-card .done-ico { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; background: var(--ok); color: #fff; flex: none; }
+.done-card .done-ico, .sched-card .done-ico { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; background: var(--ok); color: #fff; flex: none; }
 .done-card.cancelled .done-ico { background: var(--err); }
-.done-card .done-ico svg { width: 26px; height: 26px; }
+.done-card .done-ico svg, .sched-card .done-ico svg { width: 26px; height: 26px; }
 
 /* ═══ وضع السلاسة (التطبيق + متصفح الهاتف) ═══
    كل ما يكلف المعالج الرسومي عند التمرير أُزيل: التمويه، الظلال العريضة، الخلفية المتعددة الطبقات، فلتر الحلقة */
@@ -541,3 +541,25 @@ table.t tr.above td { opacity: .45; }
 :root.native .btn:active, :root.lite .btn:active, :root.native .bottom-nav a:active, :root.lite .bottom-nav a:active { opacity: .82; }
 .vlist .vr { contain: layout style; }
 button, a, .btn, input, select, textarea { touch-action: manipulation; }
+
+/* ═══ شريط التحديثات ═══ */
+.update-bars {
+  position: fixed; z-index: 60; inset-inline: 12px; top: calc(env(safe-area-inset-top) + 70px);
+  display: flex; flex-direction: column; gap: 8px; max-width: 560px; margin: 0 auto; pointer-events: none;
+}
+@media (min-width: 960px) { .update-bars { top: 18px; inset-inline-start: calc(var(--side-w) + 40px); } }
+.update-bar {
+  pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 18px;
+  background: var(--surface-solid); border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border)); box-shadow: var(--shadow-lg);
+  animation: toast-in .35s var(--ease) both;
+}
+.update-bar .ub-body { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.4; }
+.update-bar .ub-body small { color: var(--muted); font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ub-ico { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--primary); color: #fff; }
+.ub-ico svg { width: 20px; height: 20px; }
+.btn.icon-only { padding: 0; width: 34px; min-height: 34px; justify-content: center; }
+ul.notes { margin: 8px 0; padding-inline-start: 20px; display: grid; gap: 6px; }
+ul.notes li { line-height: 1.6; }
+.kv { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
+.sched-card { border-color: color-mix(in srgb, var(--info) 40%, var(--border)); background: linear-gradient(135deg, var(--info-bg), var(--surface)); }
+.sched-card .done-ico { background: var(--info); }

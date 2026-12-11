@@ -52,6 +52,11 @@ public class SmsService extends Service {
     private long delayMs = 6000;
     private final Random rnd = new Random();
 
+    /** هل توجد حملة أخرى (غير cid) قيد الإرسال أو متوقفة مؤقتًا؟ */
+    public static boolean busyWithOther(String other) {
+        return isAlive() && cid != null && !cid.equals(other) && ("running".equals(state) || "paused".equals(state));
+    }
+
     /** هل الخدمة تعمل فعليًا (والخيط يرسل)؟ يستخدمه الحارس */
     public static boolean isAlive() {
         SmsService s = instance;
@@ -156,8 +161,11 @@ public class SmsService extends Service {
             cid = c;
             pos = act.optInt("pos", 0);
             total = items.length();
-            if (act.optBoolean("fresh", false)) { okCount = 0; failCount = 0; act.put("fresh", false); CampaignStore.saveActive(this, act); }
+            boolean fresh = act.optBoolean("fresh", false);
+            if (fresh) { okCount = 0; failCount = 0; act.put("fresh", false); CampaignStore.saveActive(this, act); }
             state = st;
+            // بداية جديدة (فورية أو مجدولة): نسجّل حدث "قيد الإرسال" ليصل للواجهة حتى لو كانت مغلقة
+            if (fresh) Events.campaign(this, cid, st, pos, total);
             return true;
         } catch (Exception e) {
             return false;
@@ -237,6 +245,8 @@ public class SmsService extends Service {
             notifyDone();
         }
         finish();
+        // حملات مجدولة حان وقتها أثناء هذه الحملة: ابدأ التالية
+        Scheduler.kickOverdue(getApplicationContext());
     }
 
     private int pickSub(int k) {
