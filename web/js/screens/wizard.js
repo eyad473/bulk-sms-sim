@@ -93,7 +93,7 @@ function step1(b) {
       ].map(([f, t]) => `<button class="btn soft sm" data-sample="${f}">${icon('sheet')} ${t}</button>`).join('')}</div></div>
     <div class="grid g3">${[
       ['wand', 'اكتشاف ذكي', 'يجد صف العناوين وأعمدة الهاتف والاسم تلقائيًا حتى مع الشعارات والخلايا المدمجة.'],
-      ['shield', 'تنظيف الأرقام', 'يوحّد الصيغ ويحذف المكرر ويستثني القائمة السوداء قبل الإرسال.'],
+      ['shield', 'تنظيف الأرقام', 'يوحّد الصيغ وينبّهك للأرقام المكررة ويستثني القائمة السوداء قبل الإرسال.'],
       ['lock', 'محلي بالكامل', 'الملف لا يغادر جهازك — التحليل يتم داخل المتصفح.'],
     ].map(([i, t, d]) => `<div class="card flat"><div class="row">${icon(i)}<b>${t}</b></div><p class="muted small mt-s">${d}</p></div>`).join('')}</div></div>`;
   stagger(b.firstElementChild);
@@ -257,7 +257,8 @@ async function step3(b) {
   foot('التالي: كتابة الرسالة', false);
   const pcs = phoneCols();
   const ordered = [W.phonePrimary, ...pcs.filter((x) => x !== W.phonePrimary)].filter((x) => x >= 0);
-  W.report = await recipientsReport(W.phoneMode === 'single' ? [W.phonePrimary] : ordered, W.phoneMode, phoneSettings(), S.blacklist || []);
+  const dupMode = S.dupMode === 'skip' ? 'skip' : 'keep';
+  W.report = await recipientsReport(W.phoneMode === 'single' ? [W.phonePrimary] : ordered, W.phoneMode, phoneSettings(), S.blacklist || [], dupMode);
   W.stats = null;
   const r = W.report;
   const a = A();
@@ -267,8 +268,15 @@ async function step3(b) {
   b.innerHTML = `<div class="stack">
     <div class="card"><div class="row wrap between"><div><h3>صيغة الإرسال</h3><p class="muted small">مفتاح الدولة الافتراضي <span class="num">+${esc(S.countryCode)}</span> ويُقبل أيضًا <span class="num">${(S.altCountryCodes || []).map((x) => '+' + x).join('، ')}</span> · <a href="#/settings">تغيير</a></p></div>
       <div class="seg" id="fmt"><button data-f="local" class="${S.format === 'local' ? 'on' : ''}">محلية <span class="num">059…</span></button><button data-f="intl" class="${S.format === 'intl' ? 'on' : ''}">دولية <span class="num">+970…</span></button></div></div></div>
-    <div class="grid g4" id="tiles">${tile('صالح', r.valid.length, 'check', 'var(--ok)')}${tile('غير صالح', r.invalid.length, 'x', 'var(--err)')}${tile('مكرر (حُذف)', r.duplicates.length, 'copy', 'var(--warn)')}${tile('قائمة سوداء', r.blocked.length, 'ban', 'var(--muted)')}</div>
-    ${r.valid.length ? `<div class="alert ok">${icon('checks')}<div class="body"><b><span class="num">${fmt(r.valid.length)}</span> رقمًا جاهزًا للإرسال</b><p class="small muted">الأرقام موحّدة بصيغة ${S.format === 'intl' ? 'دولية' : 'محلية'} والمكرر حُذف تلقائيًا.</p></div></div>` : `<div class="alert err">${icon('alert')}<div class="body"><b>لا توجد أرقام صالحة</b><p class="small">راجع عمود الهاتف أو إعدادات مفتاح الدولة.</p></div></div>`}
+    <div class="grid g4" id="tiles">${tile('صالح', r.valid.length, 'check', 'var(--ok)')}${tile('غير صالح', r.invalid.length, 'x', 'var(--err)')}${tile(dupMode === 'keep' ? 'أرقام مشتركة' : 'مكرر (استُبعد)', dupMode === 'keep' ? r.sharedGroups : r.duplicates.length, 'copy', 'var(--warn)')}${tile('قائمة سوداء', r.blocked.length, 'ban', 'var(--muted)')}</div>
+    ${r.valid.length ? `<div class="alert ok">${icon('checks')}<div class="body"><b><span class="num">${fmt(r.valid.length)}</span> رقمًا جاهزًا للإرسال</b><p class="small muted">الأرقام موحّدة بصيغة ${S.format === 'intl' ? 'دولية' : 'محلية'} ${dupMode === 'keep' ? '' : ' والمكرر استُبعد.'}</p></div></div>` : `<div class="alert err">${icon('alert')}<div class="body"><b>لا توجد أرقام صالحة</b><p class="small">راجع عمود الهاتف أو إعدادات مفتاح الدولة.</p></div></div>`}
+    ${r.duplicates.length ? `<div class="alert warn" id="dupAlert">${icon('copy')}<div class="body">
+      <b>تنبيه: <span class="num">${fmt(r.sharedGroups)}</span> رقمًا مكررًا في أكثر من صف</b>
+      <p class="small">${dupMode === 'keep'
+        ? `لن يُحذف أي رقم — كل صف (كل عائلة) ستصله رسالته الخاصة حتى لو كان الرقم مشتركًا. عدد الرسائل لهذه الأرقام: <b class="num">${fmt(r.valid.filter((v) => v.shared > 1).length)}</b>.`
+        : `سيُرسل لكل رقم مرة واحدة فقط (لأول صف)، واستُبعد <b class="num">${fmt(r.duplicates.length)}</b> صفًا.`} <a href="#" data-dtab>عرض القائمة</a></p>
+      <div class="seg mt-s" id="dupMode"><button data-d="keep" class="${dupMode === 'keep' ? 'on' : ''}">أرسل لكل صف ✓</button><button data-d="skip" class="${dupMode === 'skip' ? 'on' : ''}">مرة لكل رقم فقط</button></div>
+    </div></div>` : ''}
     <div class="card"><div class="row wrap between mb"><div class="tabs" id="tabs">
       <button data-t="invalid">غير صالح <span class="n num">${fmt(r.invalid.length)}</span></button><button data-t="duplicates">مكرر <span class="n num">${fmt(r.duplicates.length)}</span></button>
       <button data-t="blocked">مستثنى <span class="n num">${fmt(r.blocked.length)}</span></button><button data-t="valid">صالح <span class="n num">${fmt(r.valid.length)}</span></button></div>
@@ -279,9 +287,9 @@ async function step3(b) {
   const drawTab = () => {
     $$('#tabs button', b).forEach((x) => x.classList.toggle('on', x.dataset.t === tab));
     const list = r[tab].slice(0, 300);
-    const head = { invalid: ['الصف', 'الاسم', 'القيمة الأصلية', 'السبب'], duplicates: ['الصف', 'الاسم', 'الرقم', 'مكرر مع الصف'], blocked: ['الصف', 'الاسم', 'الرقم', ''], valid: ['الصف', 'الاسم', 'الرقم', 'دولي'] }[tab];
+    const head = { invalid: ['الصف', 'الاسم', 'القيمة الأصلية', 'السبب'], duplicates: ['الصف', 'الاسم', 'الرقم', 'أول ظهور', 'عدد الصفوف', 'الحالة'], blocked: ['الصف', 'الاسم', 'الرقم', ''], valid: ['الصف', 'الاسم', 'الرقم', 'دولي'] }[tab];
     const cells = (x) => tab === 'invalid' ? [a.rowNums[x.row] + 1, name(x.row), `<span class="ltr">${esc(x.input || '—')}</span>`, `<span class="badge err">${esc(x.reason)}</span>`]
-      : tab === 'duplicates' ? [a.rowNums[x.row] + 1, name(x.row), `<span class="ltr">${esc(x.phone)}</span>`, a.rowNums[x.firstRow] + 1]
+      : tab === 'duplicates' ? [a.rowNums[x.row] + 1, name(x.row), `<span class="ltr">${esc(x.phone)}</span>`, `الصف <span class="num">${a.rowNums[x.firstRow] + 1}</span> · ${esc(name(x.firstRow))}`, `<span class="num">${x.shared}</span>`, x.kept ? `<span class="badge warn">${icon('send')} سيُرسل</span>` : `<span class="badge">${icon('x')} مستبعد</span>`]
       : tab === 'blocked' ? [a.rowNums[x.row] + 1, name(x.row), `<span class="ltr">${esc(x.phone)}</span>`, `<span class="badge">${icon('ban')} قائمة سوداء</span>`]
       : [a.rowNums[x.row] + 1, name(x.row), `<span class="ltr">${esc(x.phone)}</span>`, `<span class="ltr muted">${esc(x.intl)}</span>`];
     $('#repTable', b).innerHTML = list.length ? `<table class="t"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${list.map((x) => `<tr>${cells(x).map((c, i) => `<td class="${i === 0 ? 'rn num' : ''}">${i === 1 ? esc(c) : c}</td>`).join('')}</tr>`).join('')}</tbody></table>${r[tab].length > 300 ? `<p class="muted xs" style="padding:8px">يُعرض أول 300 من ${fmt(r[tab].length)}</p>` : ''}`
@@ -290,11 +298,13 @@ async function step3(b) {
   if (!r.invalid.length) tab = r.duplicates.length ? 'duplicates' : 'valid';
   drawTab();
   $$('#tabs button', b).forEach((x) => x.addEventListener('click', () => { tab = x.dataset.t; drawTab(); }));
+  $('[data-dtab]', b)?.addEventListener('click', (e) => { e.preventDefault(); tab = 'duplicates'; drawTab(); $('#tabs', b).scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  $$('#dupMode button', b).forEach((x) => x.addEventListener('click', async () => { if (x.dataset.d === dupMode) return; await setSetting('dupMode', x.dataset.d); step3(b); }));
   $$('#fmt button', b).forEach((x) => x.addEventListener('click', async () => { await setSetting('format', x.dataset.f); step3(b); }));
   $('#expInvalid', b).addEventListener('click', async () => {
     const aoa = [['رقم الصف', 'الاسم', 'القيمة الأصلية', 'العمود', 'السبب']];
     for (const x of r.invalid) aoa.push([a.rowNums[x.row] + 1, name(x.row), x.input || '', a.headers[x.col] || '', x.reason]);
-    try { const p = await exportXlsx(`أرقام-غير-صالحة-${W.name}`, 'غير صالح', aoa, [10, 28, 20, 18, 34]); toast(isNative ? `حُفظ في التنزيلات: ${p}` : 'تم التصدير', 'ok', 4500); }
+    try { const p = await exportXlsx(`أرقام-غير-صالحة-${W.name}`, 'غير صالح', aoa, [10, 28, 20, 22, 36], { title: `أرقام غير صالحة — ${W.name}`, sub: `${r.invalid.length} رقمًا يحتاج تصحيحًا في الملف الأصلي`, align: ['center', 'right', 'center', 'right', 'right'], numFmt: { 2: '@' } }); toast(isNative ? `حُفظ في التنزيلات: ${p}` : 'تم التصدير', 'ok', 4500); }
     catch (e) { toast('فشل التصدير: ' + e.message, 'err'); }
   });
   foot('التالي: كتابة الرسالة', r.valid.length > 0);
@@ -303,7 +313,7 @@ async function step3(b) {
 /* ═════════ الخطوة 4: كتابة الرسالة مع المعاينة الحية ═════════ */
 function recipients() {
   const a = A();
-  return W.report.valid.map((v) => ({ row: v.row, rowNum: a.rowNums[v.row] + 1, phone: v.phone, name: W.nameCol >= 0 ? cellText(a.rows[v.row][W.nameCol]) : '' }));
+  return W.report.valid.map((v) => ({ row: v.row, rowNum: a.rowNums[v.row] + 1, phone: v.phone, shared: v.shared || 1, name: W.nameCol >= 0 ? cellText(a.rows[v.row][W.nameCol]) : '' }));
 }
 function activeRecipients() {
   const all = recipients();
@@ -670,7 +680,7 @@ async function step5(b) {
       + it('الأجزاء المتوقعة', `<span class="num">${fmt(segs)}</span>`, 'coins') + it('الشريحة', esc(simLabel()), 'sim')
       + it('الفاصل', `<span class="num">${W.delaySec}</span> ث`, 'clock') + it('المدة التقديرية', dur(eta), 'history')
       + (W.skipVars.size ? it('مستبعدون (قيم فارغة)', `<span class="num">${fmt(recipients().length - recs.length)}</span>`, 'x') : '')
-      + (W.report.duplicates.length ? it('مكرر محذوف', `<span class="num">${fmt(W.report.duplicates.length)}</span>`, 'copy') : '');
+      + (W.report.duplicates.length ? (W.report.dupMode === 'skip' ? it('مكرر مستبعد', `<span class="num">${fmt(W.report.duplicates.length)}</span>`, 'copy') : it('أرقام مشتركة (تُرسل لكل صف)', `<span class="num">${fmt(W.report.sharedGroups)}</span>`, 'copy')) : '');
   };
   summary();
   $$('[data-sim]', b).forEach((x) => x.addEventListener('click', () => { W.sim = x.dataset.sim === 'rotate' ? 'rotate' : +x.dataset.sim; step5(b); }));
@@ -701,6 +711,7 @@ async function start(b, recs, sims, simLabel) {
     if (!perm.sms) perm = await bridge.requestPermissions();
     if (!perm.sms) return toast('يجب منح صلاحية إرسال الرسائل', 'err');
     if (!sims.length || W.sim == null) return toast('اختر شريحة', 'err');
+    if (perm.battery === false) await askBackground();
   }
   const ok = await confirmDlg('بدء الإرسال؟', `سيتم إرسال <b class="num">${fmt(recs.length)}</b> رسالة (<b class="num">${fmt(W.totalSegments ?? recs.length)}</b> جزء) من <b>${esc(simLabel)}</b> بفاصل <b class="num">${W.delaySec}</b> ثوانٍ.`, { ok: 'ابدأ الإرسال' });
   if (!ok) return;
@@ -711,7 +722,7 @@ async function start(b, recs, sims, simLabel) {
     const a = A();
     const c = compile(W.tpl, a.headers);
     const now = new Date();
-    const list = recs.map((r) => ({ to: r.phone, name: r.name, row: r.rowNum, text: c.render(a.rows[r.row], r.rowNum, now).text }));
+    const list = recs.map((r) => ({ to: r.phone, name: r.name, row: r.rowNum, shared: r.shared, text: c.render(a.rows[r.row], r.rowNum, now).text }));
     const subIds = !isNative ? [] : W.sim === 'rotate' ? sims.map((s) => s.subId) : [W.sim];
     const id = await createCampaign({ name: W.name || W.file.name, fileName: W.file.name, template: W.tpl, recipients: list, subIds, simLabel, delayMs: W.delaySec * 1000, segments: W.totalSegments ?? list.length });
     W = fresh();
@@ -722,4 +733,30 @@ async function start(b, recs, sims, simLabel) {
     btn.disabled = false;
     btn.innerHTML = `${icon('send')} ابدأ الإرسال`;
   }
+}
+
+/** قبل الحملة: طلب استثناء التطبيق من توفير البطارية حتى يكمل الإرسال والشاشة مطفأة أو التطبيق مغلق */
+function askBackground() {
+  return new Promise((res) => {
+    let done = false;
+    const finish = () => { if (done) return; done = true; document.removeEventListener('visibilitychange', onVis); res(); };
+    const onVis = () => {
+      if (document.visibilityState !== 'visible') return;
+      setTimeout(() => {
+        const ok = bridge.isReady().battery;
+        toast(ok ? 'ممتاز — سيكمل الإرسال في الخلفية حتى لو أغلقت التطبيق' : 'لم يُفعَّل التشغيل في الخلفية — قد يتوقف الإرسال عند إطفاء الشاشة', ok ? 'ok' : 'warn', 5000);
+        m.close();
+      }, 400);
+    };
+    const m = modal(`<div class="row" style="gap:12px;margin-bottom:8px"><span class="ico" style="width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--warn-bg);color:var(--warn)">${icon('battery')}</span><h2>اسمح بالإرسال في الخلفية</h2></div>
+      <p class="muted">حتى يكمل التطبيق إرسال كل الرسائل وأنت تستخدم تطبيقات أخرى أو الشاشة مطفأة، اسمح له بتجاهل «تحسين البطارية».</p>
+      <p class="small mt-s">في النافذة التالية اختر <b>«السماح»</b>.</p>
+      <div class="row mt" style="justify-content:flex-end"><button class="btn ghost" data-skip>متابعة بدون</button><button class="btn primary" data-go>${icon('shield')} السماح الآن</button></div>`, { onClose: finish });
+    $('[data-skip]', m.el).onclick = () => m.close();
+    $('[data-go]', m.el).onclick = () => {
+      document.addEventListener('visibilitychange', onVis);
+      if (window.AndroidSMS?.openBatterySettings) window.AndroidSMS.openBatterySettings();
+      setTimeout(() => { if (!done && document.visibilityState === 'visible') m.close(); }, 20000);
+    };
+  });
 }

@@ -191,7 +191,7 @@ public class MainActivity extends AppCompatActivity {
 
         // في حال قتل الخدمة أثناء الإرسال: استئناف تلقائي
         JSONObject act = CampaignStore.loadActive(this);
-        if (act != null && "running".equals(act.optString("state")) && SmsService.cid == null
+        if (act != null && "running".equals(act.optString("state")) && !SmsService.isAlive()
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
             SmsService.command(this, SmsService.ACTION_RESUME);
         }

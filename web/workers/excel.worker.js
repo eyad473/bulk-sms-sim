@@ -81,8 +81,8 @@ self.onmessage = async (e) => {
       }
       post('stats', { segments, longest, longestLen, ucs, emptyBy, segHist, count: recipients.length, unknown: c.unknown.map((u) => ({ name: u.name, suggest: u.suggest })) }, id);
     } else if (type === 'recipients') {
-      const { phoneCols, mode, phoneSettings, blacklist } = e.data;
-      const res = buildRecipients(table.rows, phoneCols, mode, phoneSettings, new Set(blacklist || []));
+      const { phoneCols, mode, phoneSettings, blacklist, dupMode } = e.data;
+      const res = buildRecipients(table.rows, phoneCols, mode, phoneSettings, new Set(blacklist || []), dupMode || 'keep');
       post('recipients', res, id);
     }
   } catch (err) {

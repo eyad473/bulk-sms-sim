@@ -163,7 +163,38 @@ test('تقرير المستلمين: صالح، غير صالح، مكرر، ق�
   assert.equal(res.duplicates[0].phone, '0599123456');
   assert.equal(res.blocked.length, 1);
   assert.equal(res.invalid.length, 3); // 12345 + أرضي + صيغة علمية فاقدة للدقة
-  assert.equal(res.valid.length + res.invalid.length + res.duplicates.length + res.blocked.length, 41);
+  // الافتراضي: المكرر يبقى (عدة عائلات على نفس الرقم) مع تنبيه فقط
+  assert.equal(res.duplicates[0].kept, true);
+  assert.equal(res.valid.filter((v) => v.phone === '0599123456').length, 2, 'الرقم المكرر يُرسل لكل صف');
+  assert.ok(res.valid.filter((v) => v.phone === '0599123456').every((v) => v.shared === 2));
+  assert.equal(res.duplicates[0].shared, 2);
+  assert.equal(res.sharedGroups, 1);
+  assert.equal(res.valid.length + res.invalid.length + res.blocked.length, 41);
+  // وضع "مرة واحدة لكل رقم"
+  const skip = buildRecipients(table.rows, pc, 'both', {}, new Set(['599123459']), 'skip');
+  assert.equal(skip.duplicates[0].kept, false);
+  assert.equal(skip.valid.length, res.valid.length - 1);
+  assert.equal(skip.valid.length + skip.invalid.length + skip.duplicates.length + skip.blocked.length, 41);
+});
+
+test('عدة عائلات على نفس الرقم: كلهم يبقون، ونفس الرقم في نفس الصف مرة واحدة', () => {
+  const rows = [
+    ['أحمد', '0599000001', ''],
+    ['محمود', '0599000001', ''],
+    ['سعيد', '+970599000001', ''],
+    ['خالد', '0599000001', '0599000001'],
+    ['علي', '0599000002', '0599000001'],
+  ];
+  const r = buildRecipients(rows, [1, 2], 'both');
+  assert.equal(r.valid.length, 6); // 4 صفوف للرقم 1 + علي برقميه
+  assert.equal(r.valid.filter((v) => v.row === 3).length, 1, 'خالد مرة واحدة رغم تكرار الرقم في صفه');
+  assert.equal(r.valid.find((v) => v.row === 0).shared, 5);
+  assert.equal(r.valid.find((v) => v.phone === '0599000002').shared, 1);
+  assert.equal(r.sharedGroups, 1);
+  assert.equal(r.invalid.length, 0);
+  const single = buildRecipients(rows, [1], 'single');
+  assert.equal(single.valid.length, 5);
+  assert.equal(single.duplicates.length, 3);
 });
 
 test('أكثر من عمود هاتف: الأول المتوفر / الإرسال للاثنين', () => {

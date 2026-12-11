@@ -2,6 +2,7 @@
 import { createRequire } from 'module';
 const { chromium } = createRequire(import.meta.url)(process.env.PW_PATH || 'playwright');
 const BASE = process.argv[2] || 'http://localhost:8765/';
+const OUT = process.env.SHOTS || '/tmp';
 const errors = [];
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
@@ -41,7 +42,7 @@ await p.addInitScript(() => {
     state: () => JSON.stringify(st),
     sendTest: () => JSON.stringify({ ok: true }),
     readLog: (cid, off) => { const l = log[cid] || []; return JSON.stringify({ events: l.slice(off), next: l.length }); },
-    saveFile: (b64, name) => 'Download/Rasael/' + name,
+    saveFile: (b64, name) => { window.__lastFile = { b64, name }; return 'Download/Rasael/' + name; },
     appVersion: () => '1.0.99', setStatusBar: () => {}, openExternal: () => {}, openBatterySettings: () => {},
   };
 });
@@ -85,7 +86,13 @@ await step('sync from log after reload (readLog)', async () => {
 });
 await step('history export via native saveFile', async () => {
   await p.goto(BASE + '#/history'); await p.click('[data-exp]');
-  await p.waitForSelector('.toast'); const t = await p.textContent('.toast'); if (!t.includes('Download/Rasael')) throw new Error(t);
+  await p.waitForSelector('.toast:has-text("Download/Rasael")', { timeout: 20000 });
+  const f = await p.evaluate(() => window.__lastFile);
+  if (!/\.xlsx$/.test(f.name)) throw new Error('name ' + f.name);
+  const buf = Buffer.from(f.b64, 'base64');
+  if (buf[0] !== 0x50 || buf[1] !== 0x4b) throw new Error('not a zip');
+  const fs = await import('fs'); fs.writeFileSync(OUT + '/native-report.xlsx', buf);
+  console.log('   report', f.name, buf.length, 'bytes');
 });
 await b.close();
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'No errors');

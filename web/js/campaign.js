@@ -142,7 +142,7 @@ export async function createCampaign({ name, fileName, template, recipients, sub
     id, name, fileName, template, created: now, startedAt: now, total: recipients.length, segments,
     subIds, simLabel, delayMs, state: 'running', mode: isNative ? 'native' : 'manual', counts: emptyCounts(recipients.length), logOffset: 0, cur: 0,
   };
-  const msgs = recipients.map((r, i) => ({ id: `${id}:${i}`, cid: id, i, to: r.to, name: r.name || '', text: r.text, row: r.row, status: 'queued', a: 0, tQueued: now, sim: null }));
+  const msgs = recipients.map((r, i) => ({ id: `${id}:${i}`, cid: id, i, to: r.to, name: r.name || '', text: r.text, row: r.row, shared: r.shared > 1 ? r.shared : 0, status: 'queued', a: 0, tQueued: now, sim: null }));
   await db.put('campaigns', c);
   await db.putMany('messages', msgs);
   live.set(id, { c, msgs, dirty: new Map() });

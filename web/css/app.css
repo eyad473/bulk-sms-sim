@@ -465,6 +465,9 @@ table.t tr.above td { opacity: .45; }
 
 .alert { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--r); background: var(--info-bg); color: var(--info); }
 .alert.warn { background: var(--warn-bg); color: var(--warn); }
+.alert .seg { display: flex; width: 100%; max-width: 420px; }
+.alert .seg button { flex: 1 1 0; justify-content: center; text-align: center; }
+.alert .body { min-width: 0; flex: 1; }
 .alert.err { background: var(--err-bg); color: var(--err); }
 .alert.ok { background: var(--ok-bg); color: var(--ok); }
 .alert .body { color: var(--text); flex: 1; }
@@ -501,6 +504,13 @@ table.t tr.above td { opacity: .45; }
   .mesh i { animation: none !important; }
   ::view-transition-old(main), ::view-transition-new(main) { animation: none !important; }
 }
+
+/* بطاقة اكتمال الحملة */
+.done-card { border-color: color-mix(in srgb, var(--ok) 40%, var(--border)); background: linear-gradient(135deg, var(--ok-bg), var(--surface)); }
+.done-card.cancelled { border-color: color-mix(in srgb, var(--err) 35%, var(--border)); background: linear-gradient(135deg, var(--err-bg), var(--surface)); }
+.done-card .done-ico { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; background: var(--ok); color: #fff; flex: none; }
+.done-card.cancelled .done-ico { background: var(--err); }
+.done-card .done-ico svg { width: 26px; height: 26px; }
 
 /* ═══ وضع خفيف للهاتف والتطبيق: بدون تمويه خلفي (أثقل شيء على WebView) ═══ */
 :root.native, :root.lite { --surface: rgba(255, 255, 255, .9); }

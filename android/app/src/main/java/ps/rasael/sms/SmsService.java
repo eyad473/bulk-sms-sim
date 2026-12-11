@@ -52,6 +52,12 @@ public class SmsService extends Service {
     private long delayMs = 6000;
     private final Random rnd = new Random();
 
+    /** هل الخدمة تعمل فعليًا (والخيط يرسل)؟ يستخدمه الحارس */
+    public static boolean isAlive() {
+        SmsService s = instance;
+        return s != null && s.worker != null && s.worker.isAlive();
+    }
+
     public static void onResult(String c, boolean ok) {
         if (c == null || !c.equals(cid)) return;
         if (ok) okCount++; else failCount++;
@@ -109,6 +115,7 @@ public class SmsService extends Service {
                 updateNotification();
                 return START_STICKY;
             case ACTION_CANCEL:
+                Watchdog.cancel(this);
                 setState("cancelled");
                 synchronized (LOCK) { LOCK.notifyAll(); }
                 if (worker == null || !worker.isAlive()) finish();
@@ -126,6 +133,7 @@ public class SmsService extends Service {
                     worker = new Thread(this::loop, "rasael-sender");
                     worker.start();
                 }
+                Watchdog.start(this);
                 return START_STICKY;
         }
     }
@@ -175,14 +183,21 @@ public class SmsService extends Service {
 
     private void goForeground() {
         Notification n = buildNotification();
-        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        // أندرويد 14+: نوع specialUse بلا حد زمني (dataSync محدود بـ 6 ساعات يوميًا في أندرويد 15)
+        if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        else if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         else startForeground(NOTIF_ID, n);
         if (wakeLock == null) {
             PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rasael:sender");
             wakeLock.setReferenceCounted(false);
         }
-        if (!wakeLock.isHeld()) wakeLock.acquire(TimeUnit.HOURS.toMillis(12));
+        keepAwake();
+    }
+
+    /** تجديد قفل المعالج: يُستدعى قبل كل رسالة حتى لا تنتهي مهلته في الحملات الطويلة */
+    private void keepAwake() {
+        try { if (wakeLock != null) wakeLock.acquire(TimeUnit.MINUTES.toMillis(30)); } catch (Throwable ignored) {}
     }
 
     private void loop() {
@@ -195,6 +210,7 @@ public class SmsService extends Service {
             }
             if ("cancelled".equals(state)) break;
             if (pos >= total) break;
+            keepAwake();
             JSONObject item = items.optJSONObject(pos);
             if (item != null) sendOne(item, pos);
             pos++;
@@ -216,6 +232,7 @@ public class SmsService extends Service {
         } else {
             state = "done";
             persist();
+            Watchdog.cancel(this);
             Events.campaign(this, cid, "done", pos, total);
             notifyDone();
         }
@@ -340,9 +357,17 @@ public class SmsService extends Service {
         stopSelf();
     }
 
+    /** المستخدم أغلق التطبيق من قائمة التطبيقات الأخيرة: بعض الشركات تقتل الخدمة معه، فنجهّز إعادة تشغيل سريعة */
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        if ("running".equals(state)) { persist(); Watchdog.schedule(this, 5000); }
+        super.onTaskRemoved(rootIntent);
+    }
+
     @Override
     public void onDestroy() {
         instance = null;
+        if ("running".equals(state)) { persist(); Watchdog.schedule(this, 10000); }
         try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Throwable ignored) {}
         super.onDestroy();
     }

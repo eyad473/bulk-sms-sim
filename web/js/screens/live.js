@@ -2,7 +2,7 @@
 import { $, $$, icon, esc, fmt, ring, setRing, countUp, toast, confirmDlg, modal, confetti, dur, dt, stagger } from '../ui.js';
 import { ensureLoaded, subscribe, setState, retryFailed, setManual, ST_AR, STATE_AR, sentCount, syncOne, flush } from '../campaign.js';
 import { isNative, bridge, errText, smsLink } from '../bridge.js';
-import { exportXlsx } from '../excel.js';
+import { saveXlsx } from '../excel.js';
 
 const ROW_H = 46;
 const FILTERS = [['all', 'الكل'], ['queued', 'في الانتظار'], ['sending', 'جارٍ'], ['sent', 'أُرسلت'], ['delivered', 'وصلت'], ['failed', 'فشلت']];
@@ -11,13 +11,12 @@ export async function exportReport(cid) {
   const L = await ensureLoaded(cid);
   if (!L) return;
   await flush();
-  const aoa = [['#', 'الرقم', 'الاسم', 'نص الرسالة', 'الشريحة', 'الحالة', 'وقت الإضافة', 'وقت الإرسال', 'وقت التسليم', 'وقت الفشل', 'سبب الفشل', 'صف الملف']];
-  for (const m of L.msgs) {
-    aoa.push([m.i + 1, m.to, m.name, m.text, m.slot != null ? `SIM ${m.slot + 1}` : L.c.mode === 'manual' ? 'يدوي' : '', ST_AR[m.status] || m.status,
-      dt(m.tQueued), dt(m.tSent), dt(m.tDelivered), dt(m.tFailed), m.status === 'failed' ? errText(m.code, m.err) : '', m.row || '']);
-  }
-  const p = await exportXlsx(`تقرير-${L.c.name}`.replace(/[\\/:*?"<>|]/g, '-'), 'التقرير', aoa, [6, 15, 26, 60, 9, 12, 19, 19, 19, 19, 28, 9]);
-  toast(isNative ? `حُفظ التقرير في التنزيلات: ${p}` : 'تم تصدير التقرير', 'ok', 4500);
+  toast('جارٍ تجهيز تقرير Excel…', 'info', 2500);
+  const { buildCampaignReport } = await import('../report.js');
+  const u8 = await buildCampaignReport(L.c, L.msgs, { errText });
+  const p = await saveXlsx(`تقرير-${L.c.name}`, u8);
+  toast(isNative ? `حُفظ التقرير في التنزيلات: ${p}` : 'تم تنزيل التقرير', 'ok', 5000);
+  return p;
 }
 
 export async function mount(view, [cid]) {
@@ -32,6 +31,7 @@ export async function mount(view, [cid]) {
       <span class="muted small">${icon('sim')} ${esc(c.mode === 'manual' ? 'إرسال يدوي' : c.simLabel || '')}</span><span class="muted small">${icon('clock')} فاصل <span class="num">${Math.round(c.delayMs / 1000)}</span> ث</span></p></div>
     <div class="row wrap" id="ctrls"></div></div>
     <div class="stack" id="liveBody">
+      <div id="doneCard"></div>
       <div id="manual"></div>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:stretch">
         <div class="card pad-l"><div id="ring">${ring(210)}</div>
@@ -63,7 +63,7 @@ export async function mount(view, [cid]) {
     drawRows(true);
   };
   const timeOf = (m) => { const t = m.tDelivered || m.tSent || m.tFailed || m.tSending; if (!t) return ''; const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`; };
-  const rowHtml = (m) => `<span class="num muted xs">${m.i + 1}</span><span class="ltr num" style="text-align:right">${esc(m.to)}</span><span>${esc(m.name)}</span>
+  const rowHtml = (m) => `<span class="num muted xs">${m.i + 1}</span><span class="ltr num" style="text-align:right">${esc(m.to)}</span><span>${esc(m.name)}${m.shared ? ` <span class="badge warn xs" title="هذا الرقم مشترك بين ${m.shared} صفوف">مشترك ×${m.shared}</span>` : ''}</span>
     <span class="xs">${m.slot != null ? `SIM ${m.slot + 1}` : c.mode === 'manual' ? 'يدوي' : '—'}</span><span><span class="st ${m.status}">${ST_AR[m.status]}</span></span>
     <span class="num xs muted">${timeOf(m)}</span><span class="xs" style="color:var(--err)" title="${esc(errText(m.code, m.err))}">${m.status === 'failed' ? esc(errText(m.code, m.err)) : ''}</span>`;
   const rendered = new Map();
@@ -137,6 +137,25 @@ export async function mount(view, [cid]) {
       if (b) { b.className = `st ${cur.status}`; b.textContent = ST_AR[cur.status]; }
     }
   };
+  let doneShown = '';
+  const drawDone = () => {
+    const box = $('#doneCard', view);
+    const finished = c.state === 'done' || c.state === 'cancelled';
+    const key = finished ? `${c.state}:${c.counts.failed}:${c.counts.delivered}:${c.counts.sent}` : '';
+    if (key === doneShown) return;
+    doneShown = key;
+    if (!finished) { box.innerHTML = ''; return; }
+    const cn = c.counts, ok = (cn.sent || 0) + (cn.delivered || 0);
+    const shared = L.msgs.filter((m) => m.shared > 1).length;
+    box.innerHTML = `<div class="card done-card ${c.state}">
+      <div class="row wrap between" style="gap:14px">
+        <div class="row" style="gap:14px"><span class="done-ico">${icon(c.state === 'done' ? 'checks' : 'stop')}</span>
+          <div><h3>${c.state === 'done' ? 'اكتملت الحملة' : 'أُلغيت الحملة'}</h3>
+          <p class="small muted">نجحت <b class="num" style="color:var(--ok)">${fmt(ok)}</b> · وصلت <b class="num">${fmt(cn.delivered || 0)}</b> · فشلت <b class="num" style="color:var(--err)">${fmt(cn.failed || 0)}</b> من <b class="num">${fmt(c.total)}</b></p>${shared ? `<p class="small" style="color:var(--warn)">${icon('copy')} رسائل على أرقام مشتركة: <b class="num">${fmt(shared)}</b> (أُرسلت كلها)</p>` : ''}</div></div>
+        <button class="btn primary lg" id="dlReport">${icon('download')} تنزيل تقرير Excel</button>
+      </div></div>`;
+    $('#dlReport', box).addEventListener('click', () => action('export'));
+  };
   const drawManual = () => {
     const box = $('#manual', view);
     if (c.mode !== 'manual' || c.state === 'done' || c.state === 'cancelled') { box.innerHTML = ''; return; }
@@ -158,7 +177,7 @@ export async function mount(view, [cid]) {
     if (a === 'pause') { await setState(c.id, 'paused'); toast('أُوقف الإرسال مؤقتًا', 'warn'); }
     else if (a === 'resume') { await setState(c.id, 'running'); toast('استُؤنف الإرسال', 'ok'); }
     else if (a === 'cancel') { if (await confirmDlg('إلغاء الحملة؟', 'سيتوقف الإرسال وتبقى الرسائل المتبقية دون إرسال.', { ok: 'إلغاء الحملة', danger: true })) await setState(c.id, 'cancelled'); }
-    else if (a === 'export') { try { await exportReport(c.id); } catch (e) { toast('فشل التصدير: ' + e.message, 'err'); } }
+    else if (a === 'export') { const btns = $$('[data-a="export"], #dlReport', view); btns.forEach((x) => (x.disabled = true)); try { await exportReport(c.id); } catch (e) { console.error(e); toast('فشل التصدير: ' + e.message, 'err', 6000); } finally { btns.forEach((x) => (x.disabled = false)); } }
     else if (a === 'retry') {
       let subIds = c.subIds;
       if (c.mode === 'native') {
@@ -188,7 +207,7 @@ export async function mount(view, [cid]) {
     if (raf) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
-      drawStats(); drawControls(); drawFilters(); drawManual(); drawPhone(pendingAnim);
+      drawStats(); drawControls(); drawFilters(); drawDone(); drawManual(); drawPhone(pendingAnim);
       if (filter !== 'all') rebuildIdx(); else drawRows(false);
       pendingAnim = false;
     });
@@ -200,7 +219,7 @@ export async function mount(view, [cid]) {
   rebuildIdx(); refresh(false);
   const off = subscribe((id, kind, ev) => {
     if (id !== c.id) return;
-    if (kind === 'campaign' && ev.state === 'done') { confetti(); toast('اكتملت الحملة 🎉', 'ok', 4500); }
+    if (kind === 'campaign' && ev.state === 'done') { confetti(); toast('اكتملت الحملة 🎉 — يمكنك تنزيل تقرير Excel الآن', 'ok', 6000); }
     if (kind === 'sync' || kind === 'retry') rebuildIdx();
     refresh(true);
   });

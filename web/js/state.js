@@ -2,6 +2,7 @@
 import * as db from './db.js';
 
 export const DEFAULTS = {
+  dupMode: 'keep', // keep: الرقم المكرر يُرسل لكل صف (عدة عائلات على نفس الرقم) · skip: مرة واحدة لكل رقم
   countryCode: '970',
   altCountryCodes: ['972'],
   mobilePrefixes: ['59', '56', '50', '52', '53', '54', '55', '58'],

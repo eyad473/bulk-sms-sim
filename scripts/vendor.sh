@@ -20,6 +20,13 @@ mkdir -p "$TMP/xlsx" && tar -xzf "$TMP"/xlsx-*.tgz -C "$TMP/xlsx"
 cp "$TMP/xlsx/package/xlsx.mjs" "$VENDOR/xlsx.mjs"
 cp "$TMP/xlsx/package/LICENSE" "$VENDOR/xlsx.LICENSE"
 
+EXCELJS_VER="4.4.0"
+echo "› exceljs@$EXCELJS_VER (تقارير Excel منسقة)"
+( cd "$TMP" && npm pack "exceljs@$EXCELJS_VER" --silent >/dev/null )
+mkdir -p "$TMP/exceljs" && tar -xzf "$TMP"/exceljs-*.tgz -C "$TMP/exceljs"
+cp "$TMP/exceljs/package/dist/exceljs.min.js" "$VENDOR/exceljs.min.js"
+cp "$TMP/exceljs/package/LICENSE" "$VENDOR/exceljs.LICENSE"
+
 echo "› $FONT_PKG@$FONT_VER"
 ( cd "$TMP" && npm pack "$FONT_PKG@$FONT_VER" --silent >/dev/null )
 mkdir -p "$TMP/font" && tar -xzf "$TMP"/fontsource-ibm-plex-sans-arabic-*.tgz -C "$TMP/font"

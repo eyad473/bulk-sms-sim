@@ -128,14 +128,21 @@ export function looksLikePhone(v, opts) {
  * @param phoneCols فهارس أعمدة الهاتف المعتمدة
  * @param mode 'first' | 'both' | 'single'
  */
-export function buildRecipients(rows, phoneCols, mode, opts = {}, blacklist = new Set()) {
+/**
+ * بناء قائمة المستلمين.
+ * dupMode: 'keep' (افتراضي) — الرقم المكرر في صفوف مختلفة يبقى ويُرسل لكل صف رسالته (عدة عائلات على نفس الرقم)،
+ *          مع تنبيه فقط في duplicates. 'skip' — يُرسل لأول صف فقط ويُستبعد الباقي.
+ * الرقم المكرر داخل نفس الصف (عمودان بنفس الرقم) يُرسل مرة واحدة دائمًا.
+ */
+export function buildRecipients(rows, phoneCols, mode, opts = {}, blacklist = new Set(), dupMode = 'keep') {
   const valid = [], invalid = [], duplicates = [], blocked = [];
-  const seen = new Map();
+  const seen = new Map(); // key → أول صف
   for (let r = 0; r < rows.length; r++) {
     const row = rows[r];
     const cols = mode === 'single' ? phoneCols.slice(0, 1) : phoneCols;
     let any = false;
     const cands = [];
+    const rowKeys = new Set();
     for (const c of cols) {
       const parts = splitPhones(row[c]);
       for (const p of parts) cands.push({ p, c });
@@ -151,8 +158,17 @@ export function buildRecipients(rows, phoneCols, mode, opts = {}, blacklist = ne
         invalid.push({ row: r, col: c, input: n.input, reason: n.reason, soft: mode === 'first' });
         continue;
       }
+      if (rowKeys.has(n.key)) continue; // نفس الرقم مرتين في نفس الصف
+      rowKeys.add(n.key);
       if (blacklist.has(n.key)) { blocked.push({ row: r, col: c, phone: n.send, input: n.input }); any = true; if (mode !== 'both') break; continue; }
-      if (seen.has(n.key)) { duplicates.push({ row: r, col: c, phone: n.send, input: n.input, firstRow: seen.get(n.key) }); any = true; if (mode !== 'both') break; continue; }
+      if (seen.has(n.key)) {
+        const kept = dupMode !== 'skip';
+        duplicates.push({ row: r, col: c, phone: n.send, key: n.key, input: n.input, firstRow: seen.get(n.key), kept });
+        any = true;
+        if (kept) valid.push({ row: r, col: c, phone: n.send, key: n.key, intl: n.intl, local: n.local });
+        if (mode !== 'both') break;
+        continue;
+      }
       seen.set(n.key, r);
       valid.push({ row: r, col: c, phone: n.send, key: n.key, intl: n.intl, local: n.local });
       any = true;
@@ -168,5 +184,12 @@ export function buildRecipients(rows, phoneCols, mode, opts = {}, blacklist = ne
       }
     }
   }
-  return { valid, invalid, duplicates, blocked };
+  // عدد الصفوف التي تشترك في كل رقم (للتنبيه)
+  const shared = new Map();
+  const bump = (k, r) => { let g = shared.get(k); if (!g) shared.set(k, (g = new Set())); g.add(r); };
+  for (const d of duplicates) { bump(d.key, d.firstRow); bump(d.key, d.row); }
+  for (const v of valid) { const g = shared.get(v.key); v.shared = g ? g.size : 1; }
+  for (const d of duplicates) d.shared = shared.get(d.key).size;
+  const sharedGroups = shared.size;
+  return { valid, invalid, duplicates, blocked, sharedGroups, dupMode };
 }

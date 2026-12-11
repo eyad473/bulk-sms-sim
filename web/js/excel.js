@@ -36,7 +36,7 @@ function call(msg, onProgress, transfer) {
 export const parseFile = (buffer, name, phoneSettings, onProgress) => call({ type: 'parse', buffer, name, phoneSettings }, onProgress, [buffer]);
 export const analyzeSheet = (sheet, headerRow, headerRows) => call({ type: 'sheet', sheet, headerRow, headerRows }).then((r) => r.analysis);
 export const computeStats = (tpl, recipients, headers, rows) => call({ type: 'stats', tpl, recipients, headers, rows });
-export const recipientsReport = (phoneCols, mode, phoneSettings, blacklist) => call({ type: 'recipients', phoneCols, mode, phoneSettings, blacklist });
+export const recipientsReport = (phoneCols, mode, phoneSettings, blacklist, dupMode = 'keep') => call({ type: 'recipients', phoneCols, mode, phoneSettings, blacklist, dupMode });
 
 export function readFileBuffer(file, onProgress) {
   return new Promise((res, rej) => {
@@ -58,17 +58,20 @@ function toBase64(u8) {
   return btoa(s);
 }
 
-/** تصدير جدول (مصفوفة صفوف) إلى ملف xlsx */
-export async function exportXlsx(fileName, sheetName, aoa, colWidths) {
-  const XLSX = await lib();
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  if (colWidths) ws['!cols'] = colWidths.map((w) => ({ wch: w }));
-  const wb = XLSX.utils.book_new();
-  wb.Workbook = { Views: [{ RTL: true }] };
-  XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
-  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-  const name = fileName.endsWith('.xlsx') ? fileName : fileName + '.xlsx';
-  return bridge.saveFile(toBase64(new Uint8Array(out)), name, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const cleanName = (n) => (n.endsWith('.xlsx') ? n : n + '.xlsx').replace(/[\\/:*?"<>|]/g, '-');
+
+/** حفظ ملف xlsx جاهز (بايتات) — في التطبيق إلى التنزيلات، وفي المتصفح تنزيل مباشر */
+export function saveXlsx(fileName, u8) {
+  return bridge.saveFile(toBase64(u8), cleanName(fileName), XLSX_MIME);
+}
+
+/** تصدير جدول (أول صف = العناوين) إلى ملف xlsx منسق */
+export async function exportXlsx(fileName, sheetName, aoa, colWidths, opts = {}) {
+  const { buildSimpleTable } = await import('./report.js');
+  const [headers, ...rows] = aoa;
+  const u8 = await buildSimpleTable(opts.title || fileName, opts.sub || `${rows.length} صف · رسائل`, sheetName, headers, rows, colWidths || headers.map(() => 18), opts);
+  return saveXlsx(fileName, u8);
 }
 
 export function saveJson(name, obj) {
