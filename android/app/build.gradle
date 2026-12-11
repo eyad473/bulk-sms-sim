@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application'
+}
+
+def vCode = (System.getenv('VERSION_CODE') ?: '1').toInteger()
+
+android {
+    namespace 'ps.rasael.sms'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'ps.rasael.sms'
+        minSdk 24
+        targetSdk 34
+        versionCode vCode
+        versionName "1.0.${vCode}"
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv('KEYSTORE_FILE')
+            if (ks && file(ks).exists()) {
+                storeFile file(ks)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            def ks = System.getenv('KEYSTORE_FILE')
+            signingConfig = (ks && file(ks).exists()) ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        // لا تضغط ملفات الواجهة حتى تُخدم بسرعة
+        noCompress += ['woff2', 'xlsx', 'mjs']
+        ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.webkit:webkit:1.11.0'
+    implementation 'androidx.core:core-splashscreen:1.0.1'
+    implementation 'androidx.activity:activity:1.9.1'
+    // توحيد إصدارات kotlin-stdlib القادمة من مكتبات androidx
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+}

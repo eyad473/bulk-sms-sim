@@ -1,0 +1,11 @@
+{
+  "name": "bulk-sms-sim",
+  "private": true,
+  "description": "رسائل — نظام Bulk SMS يرسل من شرائح الهاتف",
+  "scripts": {
+    "vendor": "bash scripts/vendor.sh",
+    "test": "node --test --test-reporter=spec tests/engine.test.mjs",
+    "e2e": "node tests/e2e.mjs && node tests/native-mock.mjs",
+    "serve": "cd web && python3 -m http.server 8765"
+  }
+}

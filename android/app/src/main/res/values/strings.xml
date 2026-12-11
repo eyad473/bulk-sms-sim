@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">رسائل</string>
+    <string name="channel_sending">الإرسال الجماعي</string>
+    <string name="channel_done">اكتمال الحملات</string>
+</resources>

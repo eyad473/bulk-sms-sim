@@ -1,0 +1,76 @@
+// جسر AndroidSMS — مع بديل للمتصفح العادي (وضع يدوي)
+const A = window.AndroidSMS || null;
+export const isNative = !!A;
+const listeners = new Set();
+
+// الخدمة الأصلية تستدعي window.__sms(event) عبر evaluateJavascript
+window.__sms = (ev) => {
+  try { if (typeof ev === 'string') ev = JSON.parse(ev); } catch { return; }
+  for (const fn of listeners) { try { fn(ev); } catch (e) { console.error(e); } }
+};
+export const onEvent = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+
+const J = (s, d) => { try { return s == null ? d : JSON.parse(s); } catch { return d; } };
+
+export const ERR_AR = {
+  GENERIC_FAILURE: 'فشل عام في الإرسال',
+  NO_SERVICE: 'لا توجد تغطية شبكة',
+  RADIO_OFF: 'الراديو مغلق (وضع الطيران؟)',
+  NULL_PDU: 'خطأ في تكوين الرسالة (Null PDU)',
+  LIMIT_EXCEEDED: 'تم تجاوز حد الإرسال في النظام',
+  SHORT_CODE_NOT_ALLOWED: 'غير مسموح بالإرسال لهذا الرقم المختصر',
+  SHORT_CODE_NEVER_ALLOWED: 'الرقم المختصر محظور',
+  FDN_CHECK_FAILURE: 'الرقم غير مسموح (FDN)',
+  NETWORK_REJECT: 'الشبكة رفضت الرسالة',
+  INVALID_SMS_FORMAT: 'تنسيق رسالة غير صالح',
+  INVALID_ARGUMENTS: 'بيانات غير صالحة',
+  NO_DEFAULT_SMS_APP: 'لا يوجد تطبيق رسائل افتراضي',
+  SMS_SEND_RETRY_FAILED: 'فشلت إعادة المحاولة',
+  TIMEOUT: 'انتهت مهلة انتظار تأكيد الإرسال',
+  NO_PERMISSION: 'لا توجد صلاحية إرسال الرسائل',
+  SIM_UNAVAILABLE: 'الشريحة غير متاحة',
+  EXCEPTION: 'خطأ غير متوقع في النظام',
+  MANUAL_SKIP: 'تم التخطي يدويًا',
+  CANCELLED: 'أُلغيت قبل الإرسال',
+  UNDELIVERED: 'لم يتم التسليم',
+};
+export const errText = (code, err) => ERR_AR[code] || err || (code ? `خطأ (${code})` : '');
+
+export const bridge = {
+  isReady() { return isNative ? J(A.isReady(), {}) : { web: true }; },
+  requestPermissions() {
+    if (!isNative) return Promise.resolve({ web: true });
+    return new Promise((res) => {
+      const off = onEvent((ev) => { if (ev.type === 'perm') { off(); res(ev); } });
+      A.requestPermissions();
+      setTimeout(() => { off(); res(J(A.isReady(), {})); }, 30000);
+    });
+  },
+  getSims() { return isNative ? J(A.getSims(), []) : []; },
+  startCampaign(cid, items, subIds, delayMs) { return isNative ? J(A.startCampaign(cid, JSON.stringify(items), JSON.stringify(subIds || []), Math.round(delayMs)), { ok: true }) : { ok: false }; },
+  pause() { isNative && A.pause(); },
+  resume() { isNative && A.resume(); },
+  cancel() { isNative && A.cancel(); },
+  state() { return isNative ? J(A.state(), null) : null; },
+  sendTest(phone, text, subId) { return isNative ? J(A.sendTest(phone, text, Number(subId) || -1), { ok: false }) : { ok: false }; },
+  readLog(cid, offset) { return isNative ? J(A.readLog(cid, offset | 0), { events: [], next: offset }) : { events: [], next: offset }; },
+  saveFile(base64, name, mime) {
+    if (isNative) return A.saveFile(base64, name, mime);
+    const bin = atob(base64);
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([u8], { type: mime }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    return name;
+  },
+  appVersion() { return isNative ? A.appVersion() : 'web'; },
+  openExternal(url) { if (isNative && A.openExternal) A.openExternal(url); else window.open(url, '_blank', 'noopener'); },
+};
+
+/** رابط sms: للوضع اليدوي */
+export function smsLink(to, body) {
+  const ios = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document;
+  return `sms:${to}${ios ? '&' : '?'}body=${encodeURIComponent(body)}`;
+}

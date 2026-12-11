@@ -1,0 +1,352 @@
+package ps.rasael.sms;
+
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.net.Uri;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.PowerManager;
+import android.telephony.SmsManager;
+
+import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Random;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * خدمة الإرسال الأمامية (dataSync) مع Partial WakeLock.
+ * تكمل الإرسال حتى لو خرج المستخدم من التطبيق أو أُطفئت الشاشة.
+ */
+public class SmsService extends Service {
+    public static final String ACTION_START = "start";
+    public static final String ACTION_PAUSE = "pause";
+    public static final String ACTION_RESUME = "resume";
+    public static final String ACTION_CANCEL = "cancel";
+    private static final int NOTIF_ID = 7001;
+
+    private static final AtomicInteger REQ = new AtomicInteger((int) (System.currentTimeMillis() & 0xFFFFF));
+    private static final Object LOCK = new Object();
+
+    // حالة مشتركة يقرأها الجسر
+    public static volatile String cid = null;
+    public static volatile String state = "idle"; // running | paused | cancelled | done | idle
+    public static volatile int pos = 0, total = 0;
+    public static volatile int okCount = 0, failCount = 0;
+    private static volatile SmsService instance;
+
+    private Thread worker;
+    private PowerManager.WakeLock wakeLock;
+    private JSONArray items;
+    private JSONArray subIds;
+    private long delayMs = 6000;
+    private final Random rnd = new Random();
+
+    public static void onResult(String c, boolean ok) {
+        if (c == null || !c.equals(cid)) return;
+        if (ok) okCount++; else failCount++;
+        SmsService s = instance;
+        if (s != null) s.updateNotification();
+    }
+
+    public static JSONObject stateJson() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("cid", cid == null ? JSONObject.NULL : cid);
+            o.put("state", state);
+            o.put("pos", pos);
+            o.put("total", total);
+            o.put("ok", okCount);
+            o.put("fail", failCount);
+        } catch (Exception ignored) {}
+        return o;
+    }
+
+    public static void command(Context c, String action) {
+        Intent i = new Intent(c, SmsService.class).setAction(action);
+        if (ACTION_START.equals(action)) ContextCompat.startForegroundService(c, i);
+        else if (instance != null) c.startService(i);
+        else if (ACTION_CANCEL.equals(action) || ACTION_PAUSE.equals(action)) {
+            // الخدمة غير شغالة: حدّث الحالة المخزنة فقط
+            JSONObject act = CampaignStore.loadActive(c);
+            if (act != null) {
+                try {
+                    String st = ACTION_CANCEL.equals(action) ? "cancelled" : "paused";
+                    act.put("state", st);
+                    CampaignStore.saveActive(c, act);
+                    Events.campaign(c, act.getString("cid"), st, act.optInt("pos"), act.optInt("total"));
+                } catch (Exception ignored) {}
+            }
+        } else if (ACTION_RESUME.equals(action)) {
+            ContextCompat.startForegroundService(c, new Intent(c, SmsService.class).setAction(ACTION_RESUME));
+        }
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        instance = this;
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent != null ? intent.getAction() : null;
+        if (action == null) action = "restore"; // إعادة تشغيل بعد قتل العملية (START_STICKY) — يكمل من آخر موضع
+
+        switch (action) {
+            case ACTION_PAUSE:
+                setState("paused");
+                updateNotification();
+                return START_STICKY;
+            case ACTION_CANCEL:
+                setState("cancelled");
+                synchronized (LOCK) { LOCK.notifyAll(); }
+                if (worker == null || !worker.isAlive()) finish();
+                return START_NOT_STICKY;
+            case ACTION_RESUME:
+            case ACTION_START:
+            default:
+                if (!load()) { stopSelf(); return START_NOT_STICKY; }
+                goForeground();
+                if (ACTION_RESUME.equals(action) || ACTION_START.equals(action)) {
+                    if (!"running".equals(state)) setState("running");
+                    synchronized (LOCK) { LOCK.notifyAll(); }
+                }
+                if (worker == null || !worker.isAlive()) {
+                    worker = new Thread(this::loop, "rasael-sender");
+                    worker.start();
+                }
+                return START_STICKY;
+        }
+    }
+
+    /** تحميل الحملة النشطة من التخزين */
+    private boolean load() {
+        JSONObject act = CampaignStore.loadActive(this);
+        if (act == null) return false;
+        try {
+            String c = act.getString("cid");
+            String st = act.optString("state", "running");
+            if ("done".equals(st) || "cancelled".equals(st)) return false;
+            if (worker != null && worker.isAlive() && c.equals(cid)) return true;
+            String it = CampaignStore.loadItems(this, c);
+            if (it == null) return false;
+            items = new JSONArray(it);
+            subIds = act.optJSONArray("subIds");
+            if (subIds == null) subIds = new JSONArray();
+            delayMs = act.optLong("delayMs", 6000);
+            cid = c;
+            pos = act.optInt("pos", 0);
+            total = items.length();
+            if (act.optBoolean("fresh", false)) { okCount = 0; failCount = 0; act.put("fresh", false); CampaignStore.saveActive(this, act); }
+            state = st;
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void setState(String st) {
+        state = st;
+        persist();
+        if (cid != null) Events.campaign(this, cid, st, pos, total);
+    }
+
+    private void persist() {
+        JSONObject act = CampaignStore.loadActive(this);
+        if (act == null || cid == null) return;
+        try {
+            act.put("pos", pos);
+            act.put("state", state);
+            act.put("total", total);
+            CampaignStore.saveActive(this, act);
+        } catch (Exception ignored) {}
+    }
+
+    private void goForeground() {
+        Notification n = buildNotification();
+        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        else startForeground(NOTIF_ID, n);
+        if (wakeLock == null) {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rasael:sender");
+            wakeLock.setReferenceCounted(false);
+        }
+        if (!wakeLock.isHeld()) wakeLock.acquire(TimeUnit.HOURS.toMillis(12));
+    }
+
+    private void loop() {
+        while (true) {
+            // انتظار أثناء الإيقاف المؤقت
+            synchronized (LOCK) {
+                while ("paused".equals(state)) {
+                    try { LOCK.wait(1000); } catch (InterruptedException e) { return; }
+                }
+            }
+            if ("cancelled".equals(state)) break;
+            if (pos >= total) break;
+            JSONObject item = items.optJSONObject(pos);
+            if (item != null) sendOne(item, pos);
+            pos++;
+            persist();
+            updateNotification();
+            if (pos >= total) break;
+            // فاصل زمني مع تذبذب عشوائي ±20% لحماية الشريحة
+            long jitter = (long) (delayMs * (rnd.nextDouble() * 0.4 - 0.2));
+            long wait = Math.max(1000, delayMs + jitter);
+            long until = System.currentTimeMillis() + wait;
+            synchronized (LOCK) {
+                while (System.currentTimeMillis() < until && !"cancelled".equals(state)) {
+                    try { LOCK.wait(Math.max(1, until - System.currentTimeMillis())); } catch (InterruptedException e) { return; }
+                }
+            }
+        }
+        if ("cancelled".equals(state)) {
+            Events.campaign(this, cid, "cancelled", pos, total);
+        } else {
+            state = "done";
+            persist();
+            Events.campaign(this, cid, "done", pos, total);
+            notifyDone();
+        }
+        finish();
+    }
+
+    private int pickSub(int k) {
+        int n = subIds.length();
+        if (n == 0) return -1;
+        return subIds.optInt(k % n, -1);
+    }
+
+    private void sendOne(JSONObject item, int k) {
+        int i = item.optInt("i", k);
+        int a = item.optInt("a", 0);
+        String to = item.optString("to");
+        String text = item.optString("text");
+        int sub = item.has("sub") ? item.optInt("sub") : pickSub(k);
+        int slot = SimHelper.slotOf(this, sub);
+        SmsStatusReceiver.Track t = sendSms(this, cid, i, a, to, text, sub, slot);
+        if (t != null) {
+            // انتظار نتيجة SENT لكل الأجزاء (حتى 45 ثانية) قبل الرسالة التالية
+            try { t.latch.await(45, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+        }
+    }
+
+    /** إرسال رسالة (طويلة أو قصيرة) مع PendingIntent لكل جزء */
+    public static SmsStatusReceiver.Track sendSms(Context c, String cid, int i, int a, String to, String text, int sub, int slot) {
+        if (!SimHelper.has(c, android.Manifest.permission.SEND_SMS)) {
+            Events.status(c, cid, i, a, "failed", "NO_PERMISSION", "No permission", sub, slot, 0);
+            onResult(cid, false);
+            return null;
+        }
+        try {
+            SmsManager sm = SimHelper.manager(c, sub);
+            ArrayList<String> parts = sm.divideMessage(text);
+            int n = Math.max(1, parts.size());
+            SmsStatusReceiver.Track t = SmsStatusReceiver.track(cid, i, a, n, sub, slot);
+            Events.status(c, cid, i, a, "sending", null, null, sub, slot, n);
+            ArrayList<PendingIntent> sent = new ArrayList<>(), del = new ArrayList<>();
+            for (int p = 0; p < n; p++) {
+                sent.add(pi(c, SmsStatusReceiver.ACTION_SENT, cid, i, a, p, n, sub, slot));
+                del.add(pi(c, SmsStatusReceiver.ACTION_DELIVERED, cid, i, a, p, n, sub, slot));
+            }
+            if (n == 1) sm.sendTextMessage(to, null, text, sent.get(0), del.get(0));
+            else sm.sendMultipartTextMessage(to, null, parts, sent, del);
+            return t;
+        } catch (Throwable e) {
+            String code = e instanceof IllegalArgumentException ? "INVALID_ARGUMENTS" : e instanceof SecurityException ? "NO_PERMISSION" : "EXCEPTION";
+            Events.status(c, cid, i, a, "failed", code, String.valueOf(e.getMessage()), sub, slot, 0);
+            onResult(cid, false);
+            return null;
+        }
+    }
+
+    private static PendingIntent pi(Context c, String action, String cid, int i, int a, int part, int parts, int sub, int slot) {
+        Intent in = new Intent(c, SmsStatusReceiver.class).setAction(action)
+                .setData(Uri.parse("rasael://sms/" + cid + "/" + i + "/" + a + "/" + part + "/" + action.hashCode()))
+                .putExtra("cid", cid).putExtra("i", i).putExtra("a", a).putExtra("part", part).putExtra("parts", parts)
+                .putExtra("sub", sub).putExtra("slot", slot);
+        in.setPackage(c.getPackageName());
+        int flags = PendingIntent.FLAG_ONE_SHOT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+        return PendingIntent.getBroadcast(c, REQ.incrementAndGet(), in, flags);
+    }
+
+    private Notification buildNotification() {
+        Intent open = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int f = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+        PendingIntent content = PendingIntent.getActivity(this, 1, open, f | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent stop = PendingIntent.getService(this, 2, new Intent(this, SmsService.class).setAction(ACTION_CANCEL), f);
+        boolean paused = "paused".equals(state);
+        PendingIntent toggle = PendingIntent.getService(this, 3, new Intent(this, SmsService.class).setAction(paused ? ACTION_RESUME : ACTION_PAUSE), f | PendingIntent.FLAG_UPDATE_CURRENT);
+        String title = paused ? "الإرسال متوقف مؤقتًا" : "جارٍ إرسال الرسائل";
+        String text = "تم " + pos + " من " + total + (failCount > 0 ? " · فشل " + failCount : "");
+        return new NotificationCompat.Builder(this, App.CH_SENDING)
+                .setSmallIcon(R.drawable.ic_stat_sms)
+                .setColor(0xFF0B6A60)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setSubText("رسائل")
+                .setProgress(Math.max(1, total), pos, false)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setContentIntent(content)
+                .addAction(0, paused ? "استئناف" : "إيقاف مؤقت", toggle)
+                .addAction(0, "إيقاف", stop)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                .build();
+    }
+
+    private long lastNotif = 0;
+    void updateNotification() {
+        long now = System.currentTimeMillis();
+        if (now - lastNotif < 400 && pos < total) return;
+        lastNotif = now;
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            nm.notify(NOTIF_ID, buildNotification());
+        } catch (Throwable ignored) {}
+    }
+
+    private void notifyDone() {
+        try {
+            Intent open = new Intent(this, MainActivity.class);
+            int f = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+            Notification n = new NotificationCompat.Builder(this, App.CH_DONE)
+                    .setSmallIcon(R.drawable.ic_stat_sms)
+                    .setColor(0xFF0B6A60)
+                    .setContentTitle("اكتملت الحملة 🎉")
+                    .setContentText("أُرسلت " + okCount + " · فشلت " + failCount + " من " + total)
+                    .setAutoCancel(true)
+                    .setContentIntent(PendingIntent.getActivity(this, 4, open, f))
+                    .build();
+            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(NOTIF_ID + 1, n);
+        } catch (Throwable ignored) {}
+    }
+
+    private void finish() {
+        try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Throwable ignored) {}
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true);
+        stopSelf();
+    }
+
+    @Override
+    public void onDestroy() {
+        instance = null;
+        try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Throwable ignored) {}
+        super.onDestroy();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) { return null; }
+}

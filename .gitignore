@@ -1,0 +1,16 @@
+# مكتبات تُنزّل عبر scripts/vendor.sh
+web/vendor/
+web/samples/
+# أصول الواجهة تُنسخ وقت البناء
+android/app/src/main/assets/www/
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+*.keystore
+*.jks
+node_modules/
+.DS_Store
