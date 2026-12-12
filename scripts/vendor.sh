@@ -27,6 +27,20 @@ mkdir -p "$TMP/exceljs" && tar -xzf "$TMP"/exceljs-*.tgz -C "$TMP/exceljs"
 cp "$TMP/exceljs/package/dist/exceljs.min.js" "$VENDOR/exceljs.min.js"
 cp "$TMP/exceljs/package/LICENSE" "$VENDOR/exceljs.LICENSE"
 
+ANIME_VER="5.0.1"
+echo "› animejs@$ANIME_VER (حركات شاشة الترحيب، MIT)"
+( cd "$TMP" && npm pack "animejs@$ANIME_VER" --silent >/dev/null )
+mkdir -p "$TMP/anime" && tar -xzf "$TMP"/animejs-*.tgz -C "$TMP/anime"
+cp "$TMP/anime/package/dist/bundles/anime.esm.min.js" "$VENDOR/anime.esm.min.js"
+cp "$TMP/anime/package/LICENSE.md" "$VENDOR/anime.LICENSE"
+
+RUQAA_VER="5.3.1"
+echo "› @fontsource/aref-ruqaa@$RUQAA_VER (خط اسم أبو عمر البيك، OFL)"
+( cd "$TMP" && npm pack "@fontsource/aref-ruqaa@$RUQAA_VER" --silent >/dev/null )
+mkdir -p "$TMP/ruqaa" && tar -xzf "$TMP"/fontsource-aref-ruqaa-*.tgz -C "$TMP/ruqaa"
+cp "$TMP/ruqaa/package/files/aref-ruqaa-arabic-700-normal.woff2" "$VENDOR/fonts/aref-ruqaa-arabic-700-normal.woff2"
+cp "$TMP/ruqaa/package/LICENSE" "$VENDOR/fonts/aref-ruqaa.LICENSE"
+
 echo "› $FONT_PKG@$FONT_VER"
 ( cd "$TMP" && npm pack "$FONT_PKG@$FONT_VER" --silent >/dev/null )
 mkdir -p "$TMP/font" && tar -xzf "$TMP"/fontsource-ibm-plex-sans-arabic-*.tgz -C "$TMP/font"

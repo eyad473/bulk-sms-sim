@@ -118,12 +118,12 @@ await step('intro: welcome screen shows, reacts, exits', async () => {
   const q = await m.newPage();
   q.on('pageerror', (e) => errors.push('intro pageerror: ' + e.message));
   await q.goto(BASE);
-  await q.waitForSelector('#intro .in-seal');
-  await q.waitForTimeout(3300);
+  await q.waitForSelector('#intro.run');
+  await q.waitForTimeout(4600);
   const g = await q.textContent('#inGreet'); if (!/صباح|مساء|نهارك/.test(g)) throw new Error('greeting ' + g);
   if ((await q.$$('.in-chip')).length !== 3) throw new Error('chips');
-  await q.tap('#inSeal'); await q.waitForTimeout(150);
-  if (!(await q.$$('.in-p')).length) throw new Error('no burst');
+  if (+(await q.$eval('#inName .nf', (e) => getComputedStyle(e).opacity)) < 0.9) throw new Error('name not shown');
+  await q.tap('#inEmblem'); await q.waitForTimeout(150);
   await q.screenshot({ path: OUT + '/00-intro.png' });
   await q.tap('[data-in-go]'); await q.waitForSelector('#intro', { state: 'detached', timeout: 3000 });
   await q.reload(); await q.waitForTimeout(400);
