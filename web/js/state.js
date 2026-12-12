@@ -8,7 +8,7 @@ export const DEFAULTS = {
   mobilePrefixes: ['59', '56', '50', '52', '53', '54', '55', '58'],
   nationalLength: 9,
   format: 'local',
-  delaySec: 6,
+  delaySec: 3,
   defaultSim: 'auto', // auto | <subId> | rotate
   theme: 'auto',
   blacklist: [],

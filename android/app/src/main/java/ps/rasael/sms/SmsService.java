@@ -51,6 +51,9 @@ public class SmsService extends Service {
     private JSONArray subIds;
     private long delayMs = 6000;
     private final Random rnd = new Random();
+    /** رسائل أُرسلت ولم يصل تأكيد الشبكة لها بعد. نكمل الإرسال دون انتظارها (بحد أقصى) فيصير الفاصل هو الوقت الحقيقي بين الرسائل */
+    private static final int MAX_INFLIGHT = 3;
+    private final java.util.ArrayDeque<SmsStatusReceiver.Track> inflight = new java.util.ArrayDeque<>();
 
     /** هل توجد حملة أخرى (غير cid) قيد الإرسال أو متوقفة مؤقتًا؟ */
     public static boolean busyWithOther(String other) {
@@ -219,22 +222,30 @@ public class SmsService extends Service {
             if ("cancelled".equals(state)) break;
             if (pos >= total) break;
             keepAwake();
+            long started = System.currentTimeMillis();
             JSONObject item = items.optJSONObject(pos);
-            if (item != null) sendOne(item, pos);
+            if (item != null) {
+                SmsStatusReceiver.Track t = sendOne(item, pos);
+                if (t != null) inflight.add(t);
+            }
             pos++;
             persist();
             updateNotification();
             if (pos >= total) break;
-            // فاصل زمني مع تذبذب عشوائي ±20% لحماية الشريحة
-            long jitter = (long) (delayMs * (rnd.nextDouble() * 0.4 - 0.2));
+            // الفاصل يُحسب من لحظة إرسال الرسالة (لا بعد وصول تأكيدها) مع تذبذب بسيط ±15% لحماية الشريحة
+            long jitter = (long) (delayMs * (rnd.nextDouble() * 0.3 - 0.15));
             long wait = Math.max(1000, delayMs + jitter);
-            long until = System.currentTimeMillis() + wait;
+            long until = started + wait;
             synchronized (LOCK) {
                 while (System.currentTimeMillis() < until && !"cancelled".equals(state)) {
                     try { LOCK.wait(Math.max(1, until - System.currentTimeMillis())); } catch (InterruptedException e) { return; }
                 }
             }
+            // لا نترك أكثر من MAX_INFLIGHT رسائل بلا تأكيد (حماية للمودم وترتيب الإرسال)
+            awaitInflight(MAX_INFLIGHT - 1);
         }
+        // انتظار تأكيدات آخر الرسائل قبل إعلان اكتمال الحملة
+        if (!"cancelled".equals(state)) awaitInflight(0);
         if ("cancelled".equals(state)) {
             Events.campaign(this, cid, "cancelled", pos, total);
         } else {
@@ -255,18 +266,26 @@ public class SmsService extends Service {
         return subIds.optInt(k % n, -1);
     }
 
-    private void sendOne(JSONObject item, int k) {
+    private void awaitInflight(int keep) {
+        while (inflight.size() > keep) {
+            SmsStatusReceiver.Track o = inflight.peek();
+            if (o.latch.getCount() > 0) {
+                try { o.latch.await(45, TimeUnit.SECONDS); } catch (InterruptedException e) { return; }
+            }
+            inflight.poll();
+        }
+        // تنظيف ما اكتمل
+        while (!inflight.isEmpty() && inflight.peek().latch.getCount() == 0) inflight.poll();
+    }
+
+    private SmsStatusReceiver.Track sendOne(JSONObject item, int k) {
         int i = item.optInt("i", k);
         int a = item.optInt("a", 0);
         String to = item.optString("to");
         String text = item.optString("text");
         int sub = item.has("sub") ? item.optInt("sub") : pickSub(k);
         int slot = SimHelper.slotOf(this, sub);
-        SmsStatusReceiver.Track t = sendSms(this, cid, i, a, to, text, sub, slot);
-        if (t != null) {
-            // انتظار نتيجة SENT لكل الأجزاء (حتى 45 ثانية) قبل الرسالة التالية
-            try { t.latch.await(45, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
-        }
+        return sendSms(this, cid, i, a, to, text, sub, slot);
     }
 
     /** إرسال رسالة (طويلة أو قصيرة) مع PendingIntent لكل جزء */

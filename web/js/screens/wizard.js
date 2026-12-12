@@ -702,9 +702,10 @@ async function step5(b) {
     <div class="card"><div class="card-title"><span class="ico">${icon('sim')}</span><h3>الشريحة المرسِلة</h3></div>${simsHtml}</div>
     <div class="grid g2">
       <div class="card"><div class="card-title"><span class="ico">${icon('clock')}</span><h3>الفاصل الزمني بين الرسائل</h3><b class="num" id="dl">${W.delaySec} ث</b></div>
-        <input type="range" id="delay" min="2" max="60" step="1" value="${W.delaySec}" aria-label="الفاصل بالثواني">
-        <div class="row between xs muted"><span>2 ث (سريع)</span><span>60 ث (آمن جدًا)</span></div>
-        <p class="small muted mt-s">${icon('shield')} نضيف تذبذبًا عشوائيًا بسيطًا (±20%) لحماية الشريحة من الحظر. الوقت المتوقع: <b class="num" id="eta"></b></p></div>
+        <div class="seg wrap" id="speed">${SPEEDS.map(([v, t]) => `<button data-sp="${v}" class="${W.delaySec === v ? 'on' : ''}">${t} <small class="num">${v}ث</small></button>`).join('')}</div>
+        <input type="range" id="delay" class="mt-s" min="1" max="60" step="1" value="${W.delaySec}" aria-label="الفاصل بالثواني">
+        <div class="row between xs muted"><span>1 ث (أقصى سرعة)</span><span>60 ث (آمن جدًا)</span></div>
+        <p class="small muted mt-s">${icon('history')} الوقت المتوقع: <b class="num" id="eta"></b> · الفاصل يُحسب من لحظة إرسال كل رسالة، والتأكيدات تصل بالخلفية.</p></div>
       <div class="card"><div class="card-title"><span class="ico">${icon('zap')}</span><h3>إرسال تجريبي لرقمي</h3></div>
         <div class="row"><input class="input ltr" id="myPhone" inputmode="tel" placeholder="05XXXXXXXX" value="${esc(S.myPhone || '')}" style="text-align:left"><button class="btn soft" id="testBtn">${icon('send')} أرسل</button></div>
         <p class="small muted mt-s">يُرسل الرسالة كما ستظهر للمستلم الأول (${esc(recs[0]?.name || '')}) إلى رقمك للتأكد.</p></div>
@@ -730,7 +731,7 @@ async function step5(b) {
     <button class="btn primary lg block" id="start">${icon('send')} ابدأ الإرسال</button></div>`;
   stagger(b.firstElementChild);
   const summary = () => {
-    const eta = recs.length * W.delaySec;
+    const eta = estimateSec(recs.length, segs, W.delaySec);
     $('#eta', b).textContent = dur(eta);
     const it = (k, v, ic) => `<div class="row"><span class="ico" style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--surface-2)">${icon(ic)}</span><div><div class="muted xs">${k}</div><b>${v}</b></div></div>`;
     $('#summary', b).innerHTML = it('الملف', esc(W.file.name), 'sheet') + it('المستلمون', `<span class="num">${fmt(recs.length)}</span>`, 'user')
@@ -786,7 +787,9 @@ async function step5(b) {
   }
   $$('[data-sim]', b).forEach((x) => x.addEventListener('click', () => { W.sim = x.dataset.sim === 'rotate' ? 'rotate' : +x.dataset.sim; step5(b); }));
   $('#perm', b)?.addEventListener('click', async () => { await bridge.requestPermissions(); step5(b); });
-  $('#delay', b).addEventListener('input', (e) => { W.delaySec = +e.target.value; $('#dl', b).textContent = W.delaySec + ' ث'; summary(); });
+  const syncSpeed = () => { $$('#speed [data-sp]', b).forEach((x) => x.classList.toggle('on', +x.dataset.sp === W.delaySec)); $('#dl', b).textContent = W.delaySec + ' ث'; $('#delay', b).value = W.delaySec; summary(); };
+  $$('#speed [data-sp]', b).forEach((x) => x.addEventListener('click', () => { W.delaySec = +x.dataset.sp; syncSpeed(); setSetting('delaySec', W.delaySec); }));
+  $('#delay', b).addEventListener('input', (e) => { W.delaySec = +e.target.value; syncSpeed(); });
   $('#delay', b).addEventListener('change', () => setSetting('delaySec', W.delaySec));
   $('#cname', b).addEventListener('input', (e) => (W.name = e.target.value));
   $('#testBtn', b).addEventListener('click', async () => {
@@ -870,6 +873,13 @@ function askBackground() {
 }
 
 /** "غدًا 11:00 ص" / "اليوم 9:30 م" / "الأحد 12/14 8:00 ص" */
+const SPEEDS = [[1, 'أقصى سرعة'], [2, 'سريع'], [3, 'عادي'], [5, 'هادئ'], [8, 'آمن']];
+/** تقدير واقعي للمدة: الفاصل يبدأ من لحظة الإرسال، لكن الرسائل الطويلة تحتاج وقتًا للشبكة (~0.8ث لكل جزء، حتى 3 رسائل معًا) */
+export function estimateSec(n, segs, delay) {
+  if (!n) return 0;
+  const parts = Math.max(1, (segs || n) / n);
+  return Math.round(n * Math.max(delay, parts * 0.8) + parts * 2);
+}
 export const fmtMins = (m) => (m >= 60 ? `${Math.floor(m / 60)} س${m % 60 ? ` و${m % 60} د` : ''}` : `${m} د`);
 export function fmtAt(t) {
   const d = new Date(t), now = new Date();

@@ -101,7 +101,7 @@ export async function mount(view, [cid]) {
   const avgInterval = () => {
     const done = L.msgs.filter((m) => m.tSent || m.tFailed).map((m) => m.tSent || m.tFailed).sort((a, b) => a - b);
     if (done.length >= 3) return (done[done.length - 1] - done[0]) / (done.length - 1);
-    return c.delayMs + 1500;
+    return c.delayMs + 200;
   };
   let lastCtrl = '', lastBadge = '';
   $('#ctrls', view).addEventListener('click', (e) => { const x = e.target.closest('[data-a]'); if (x && !x.disabled) action(x.dataset.a); });
