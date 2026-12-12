@@ -9,6 +9,7 @@ const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
 p.on('pageerror', (e) => errors.push(e.message));
 p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 await p.addInitScript(() => {
+  try { localStorage.setItem('intro', 'off'); } catch {}
   const log = {}; let st = { cid: null, state: 'idle', pos: 0, total: 0 };
   const emit = (ev) => { (log[ev.cid] ||= []).push(ev); ev.off = log[ev.cid].length; window.__sms && window.__sms(JSON.parse(JSON.stringify(ev))); };
   window.__mockLog = log;

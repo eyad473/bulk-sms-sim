@@ -24,7 +24,9 @@ export function mount(view) {
       <span class="badge ${bridge.isReady().battery ? 'ok' : 'warn'}">${bridge.isReady().battery ? 'مفعّل' : 'توفير البطارية يعمل'}</span></div>
       <p class="small muted mb">عطّل توفير البطارية للتطبيق حتى لا يوقف النظام الإرسال أثناء إطفاء الشاشة.</p>
       <div class="row wrap"><button class="btn soft" id="batt">${icon('battery')} تعطيل توفير البطارية</button><button class="btn ghost" id="perms">${icon('shield')} الصلاحيات</button></div></div>` : ''}
-    <div class="card"><div class="card-title"><span class="ico">${icon('sun')}</span><h2>المظهر</h2></div>${seg('theme', [['auto', 'تلقائي', 'monitor'], ['light', 'فاتح', 'sun'], ['dark', 'داكن', 'moon']])}</div>
+    <div class="card"><div class="card-title"><span class="ico">${icon('sun')}</span><h2>المظهر</h2></div>${seg('theme', [['auto', 'تلقائي', 'monitor'], ['light', 'فاتح', 'sun'], ['dark', 'داكن', 'moon']])}
+      <div class="row between mt wrap" style="gap:10px"><label class="row" style="gap:10px"><span class="switch"><input type="checkbox" id="introOn" ${localStorage.getItem('intro') !== 'off' ? 'checked' : ''}><span></span></span><span class="small">شاشة الترحيب عند فتح التطبيق</span></label>
+        <button class="btn ghost sm" id="introNow">${icon('sparkles')} عرضها الآن</button></div></div>
     <div class="card"><div class="card-title"><span class="ico">${icon('save')}</span><h2>البيانات</h2></div>
       <div class="row wrap"><button class="btn soft" id="bk">${icon('download')} تصدير نسخة احتياطية</button>
       <label class="btn soft">${icon('upload')} استيراد نسخة<input type="file" id="imp" accept=".json,application/json" hidden></label>
@@ -53,6 +55,8 @@ export function mount(view) {
   $('#pre', view).addEventListener('change', (e) => setSetting('mobilePrefixes', list(e.target.value)));
   $('#nl', view).addEventListener('change', (e) => setSetting('nationalLength', Number(e.target.value) || 9));
   $('#dl', view).addEventListener('input', (e) => ($('#dv', view).textContent = e.target.value));
+  $('#introOn', view).addEventListener('change', (e) => { try { localStorage.setItem('intro', e.target.checked ? 'on' : 'off'); } catch {} });
+  $('#introNow', view).addEventListener('click', () => { try { sessionStorage.removeItem('introShown'); localStorage.setItem('intro', 'on'); } catch {} location.hash = '#/home'; location.reload(); });
   $('#dl', view).addEventListener('change', (e) => setSetting('delaySec', +e.target.value));
   $('#bk', view).addEventListener('click', async () => {
     const data = await db.exportAll();

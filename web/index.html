@@ -13,14 +13,58 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/intro.css">
 <script>
   // تطبيق الثيم قبل الرسم لتجنب الوميض
   try { var t = localStorage.getItem('theme') || 'auto'; document.documentElement.dataset.theme = t; } catch (e) {}
+  // شاشة الترحيب: مرة لكل تشغيل، على الرئيسية فقط، ويمكن إيقافها من الإعدادات
+  try { if (localStorage.getItem('intro') === 'off' || sessionStorage.getItem('introShown') || !/^(#\/?(home)?)?$/.test(location.hash)) document.documentElement.classList.add('no-intro'); } catch (e) {}
   if (window.AndroidSMS) document.documentElement.classList.add('native');
   else if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('lite');
 </script>
 </head>
 <body>
+<!-- شاشة الترحيب (تُرسم فورًا قبل تحميل السكربتات) -->
+<div id="intro" role="dialog" aria-label="مرحبًا أبو عمر">
+  <div class="in-bg"><i class="in-blob b1"></i><i class="in-blob b2"></i><i class="in-blob b3"></i><div class="in-dots"></div></div>
+  <div class="in-float" aria-hidden="true"><i class="" style="left:8%;top:14%;animation-delay:1.20s,0.0s"><svg><use href="#i-msg"/></svg></i><i class="g" style="left:78%;top:10%;animation-delay:1.32s,0.4s"><svg><use href="#i-send"/></svg></i><i class="" style="left:86%;top:46%;animation-delay:1.44s,0.8s"><svg><use href="#i-sim"/></svg></i><i class="g" style="left:6%;top:52%;animation-delay:1.56s,1.2s"><svg><use href="#i-checks"/></svg></i><i class="" style="left:14%;top:82%;animation-delay:1.68s,1.6s"><svg><use href="#i-sheet"/></svg></i><i class="g" style="left:80%;top:80%;animation-delay:1.80s,2.0s"><svg><use href="#i-msg"/></svg></i><i class="g" style="left:46%;top:6%;animation-delay:1.92s,2.4s"><svg><use href="#i-sparkles"/></svg></i><i class="" style="left:60%;top:90%;animation-delay:2.04s,2.8s"><svg><use href="#i-user"/></svg></i><i class="" style="left:30%;top:30%;animation-delay:2.16s,3.2s"><svg><use href="#i-send"/></svg></i><i class="" style="left:70%;top:62%;animation-delay:2.28s,3.6s"><svg><use href="#i-msg"/></svg></i></div>
+  <svg class="in-flight" viewBox="0 0 360 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs><linearGradient id="inTrailG" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#f0c35a" stop-opacity="0"/><stop offset=".5" stop-color="#f0c35a" stop-opacity=".55"/><stop offset="1" stop-color="#ffe7a3"/></linearGradient></defs>
+    <path class="in-trail" pathLength="1" stroke-dasharray="1" d="M-40 610 C40 540 10 420 80 380 S250 360 280 270 S220 120 150 160 S150 300 250 220 S320 60 430 -40"/>
+    <g class="in-plane" transform="translate(-60 -60)"><path d="M15 0-11-10-5 0-11 10Z"/><path class="fold" d="M15 0-5 0-11 10Z"/>
+      <animateMotion dur="1.5s" begin="0.35s" fill="freeze" rotate="auto" calcMode="spline" keyTimes="0;1" keySplines=".45 0 .2 1" path="M-40 610 C40 540 10 420 80 380 S250 360 280 270 S220 120 150 160 S150 300 250 220 S320 60 430 -40"/></g>
+  </svg>
+  <button class="in-skip" type="button" data-in-skip>تخطّي</button>
+  <div class="in-center">
+    <div class="in-seal" id="inSeal">
+      <i class="in-glow"></i>
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <defs>
+          <linearGradient id="inGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe7a3"/><stop offset=".5" stop-color="#f0c35a"/><stop offset="1" stop-color="#c9902b"/></linearGradient>
+          <radialGradient id="inCore"><stop offset="0" stop-color="#0f6e66"/><stop offset="1" stop-color="#052826"/></radialGradient>
+          <path id="inArc" d="M100 100m0-80a80 80 0 1 1 0 160a80 80 0 1 1 0-160"/>
+        </defs>
+        <circle class="d ring" cx="100" cy="100" r="95" pathLength="1"/>
+        <path class="ticks" d="M188.0 100.0L192.5 100.0 M187.2 111.5L190.2 111.9 M185.0 122.8L187.9 123.6 M181.3 133.7L184.1 134.8 M176.2 144.0L180.1 146.2 M169.8 153.6L172.2 155.4 M162.2 162.2L164.3 164.3 M153.6 169.8L155.4 172.2 M144.0 176.2L146.2 180.1 M133.7 181.3L134.8 184.1 M122.8 185.0L123.6 187.9 M111.5 187.2L111.9 190.2 M100.0 188.0L100.0 192.5 M88.5 187.2L88.1 190.2 M77.2 185.0L76.4 187.9 M66.3 181.3L65.2 184.1 M56.0 176.2L53.8 180.1 M46.4 169.8L44.6 172.2 M37.8 162.2L35.7 164.3 M30.2 153.6L27.8 155.4 M23.8 144.0L19.9 146.2 M18.7 133.7L15.9 134.8 M15.0 122.8L12.1 123.6 M12.8 111.5L9.8 111.9 M12.0 100.0L7.5 100.0 M12.8 88.5L9.8 88.1 M15.0 77.2L12.1 76.4 M18.7 66.3L15.9 65.2 M23.8 56.0L19.9 53.8 M30.2 46.4L27.8 44.6 M37.8 37.8L35.7 35.7 M46.4 30.2L44.6 27.8 M56.0 23.8L53.7 19.9 M66.3 18.7L65.2 15.9 M77.2 15.0L76.4 12.1 M88.5 12.8L88.1 9.8 M100.0 12.0L100.0 7.5 M111.5 12.8L111.9 9.8 M122.8 15.0L123.6 12.1 M133.7 18.7L134.8 15.9 M144.0 23.8L146.2 19.9 M153.6 30.2L155.4 27.8 M162.2 37.8L164.3 35.7 M169.8 46.4L172.2 44.6 M176.2 56.0L180.1 53.7 M181.3 66.3L184.1 65.2 M185.0 77.2L187.9 76.4 M187.2 88.5L190.2 88.1"/>
+        <g class="arc-g"><text class="arc"><textPath href="#inArc" startOffset="50%" text-anchor="middle">✦ رسائل ✦ تطوير وبرمجة أبو عمر البيك ✦ رسائل ✦ أبو عمر ✦ رسائل ✦ تطوير وبرمجة أبو عمر البيك ✦ رسائل ✦ أبو عمر</textPath></text></g>
+        <g class="star-g star"><rect class="d" x="50" y="50" width="100" height="100" rx="3" pathLength="1"/><rect class="d" x="50" y="50" width="100" height="100" rx="3" pathLength="1" transform="rotate(45 100 100)"/></g>
+        <circle class="core" cx="100" cy="100" r="58"/>
+        <circle class="d ring2" cx="100" cy="100" r="62" pathLength="1"/>
+        <text class="name" x="100" y="110" text-anchor="middle">أبو عمر</text>
+        <text class="sub" x="100" y="134" text-anchor="middle">ABU · OMAR</text>
+      </svg>
+      <i class="in-pulse"></i><i class="in-pulse p2"></i>
+    </div>
+    <div class="in-text">
+      <p class="in-greet" id="inGreet">أهلًا وسهلًا</p>
+      <h1 class="in-title" id="inTitle">أبو عمر</h1>
+      <p class="in-sub" id="inSub">رسائلك تصل للجميع… بلمسة واحدة</p>
+    </div>
+    <div class="in-stats" id="inStats"></div>
+    <button class="in-go" type="button" data-in-go>ابدأ الآن <svg><use href="#i-arrow-l"/></svg></button>
+  </div>
+  <div class="in-foot"><svg class="sig" viewBox="0 0 120 14"><path pathLength="1" d="M2 10C14 2 22 14 34 7S52 2 60 9 82 12 94 5 112 6 118 9"/></svg>تطوير وبرمجة <b>أبو عمر البيك</b></div>
+</div>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
   <defs>
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></symbol>
