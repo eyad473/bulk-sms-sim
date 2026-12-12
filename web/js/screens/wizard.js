@@ -28,7 +28,7 @@ const FILTER_SUGG = [
 // حالة المعالج تبقى في الذاكرة أثناء التنقل بين الشاشات
 let W = fresh();
 function fresh() {
-  return { step: 0, maxStep: 0, file: null, sheets: [], analysis: null, phoneMode: 'single', phonePrimary: -1, nameCol: -1, report: null, tpl: '', stats: null, skipVars: new Set(), preview: 0, sim: null, delaySec: S.delaySec || 6, name: '', tableView: false, source: null, when: 'now', at: null };
+  return { step: 0, maxStep: 0, file: null, sheets: [], analysis: null, phoneMode: 'single', phonePrimary: -1, nameCol: -1, report: null, tpl: '', stats: null, skipVars: new Set(), preview: 0, sim: null, delaySec: S.delaySec ?? 2, name: '', tableView: false, source: null, when: 'now', at: null };
 }
 
 let view, unsubs = [];
@@ -37,7 +37,7 @@ const phoneCols = () => A().columns.filter((c) => c.type === 'phone').map((c) =>
 
 export function mount(v) {
   view = v;
-  W.delaySec = W.delaySec || S.delaySec;
+  W.delaySec = W.delaySec ?? S.delaySec ?? 2;
   render();
   const reuse = sessionStorage.getItem('reuse');
   if (reuse) { sessionStorage.removeItem('reuse'); reuseFrom(reuse); }
@@ -154,7 +154,7 @@ async function load(file, preset = null) {
       if (ok(preset.nameCol)) W.nameCol = preset.nameCol;
       if (preset.tpl) W.tpl = preset.tpl;
       if (preset.sim != null) W.sim = preset.sim;
-      if (preset.delaySec) W.delaySec = preset.delaySec;
+      if (Number.isFinite(preset.delaySec)) W.delaySec = preset.delaySec;
       W.name = `${preset.name || W.name} — ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' })}`;
       toast('تم تحميل نفس الملف والإعدادات — عدّل الرسالة وأرسل', 'ok', 4500);
       W.step = 2; W.maxStep = 2;
@@ -701,10 +701,10 @@ async function step5(b) {
   b.innerHTML = `<div class="stack">
     <div class="card"><div class="card-title"><span class="ico">${icon('sim')}</span><h3>الشريحة المرسِلة</h3></div>${simsHtml}</div>
     <div class="grid g2">
-      <div class="card"><div class="card-title"><span class="ico">${icon('clock')}</span><h3>الفاصل الزمني بين الرسائل</h3><b class="num" id="dl">${W.delaySec} ث</b></div>
-        <div class="seg wrap" id="speed">${SPEEDS.map(([v, t]) => `<button data-sp="${v}" class="${W.delaySec === v ? 'on' : ''}">${t} <small class="num">${v}ث</small></button>`).join('')}</div>
-        <input type="range" id="delay" class="mt-s" min="1" max="60" step="1" value="${W.delaySec}" aria-label="الفاصل بالثواني">
-        <div class="row between xs muted"><span>1 ث (أقصى سرعة)</span><span>60 ث (آمن جدًا)</span></div>
+      <div class="card"><div class="card-title"><span class="ico">${icon('clock')}</span><h3>الفاصل الزمني بين الرسائل</h3><b class="num" id="dl">${W.delaySec ? W.delaySec + ' ث' : 'فوري'}</b></div>
+        <div class="seg wrap" id="speed">${SPEEDS.map(([v, t]) => `<button data-sp="${v}" class="${W.delaySec === v ? 'on' : ''}">${t} <small class="num">${v ? v + 'ث' : 'بلا فاصل'}</small></button>`).join('')}</div>
+        <input type="range" id="delay" class="mt-s" min="0" max="60" step="1" value="${W.delaySec}" aria-label="الفاصل بالثواني">
+        <div class="row between xs muted"><span>0 (فوري)</span><span>60 ث (آمن جدًا)</span></div>
         <p class="small muted mt-s">${icon('history')} الوقت المتوقع: <b class="num" id="eta"></b> · الفاصل يُحسب من لحظة إرسال كل رسالة، والتأكيدات تصل بالخلفية.</p></div>
       <div class="card"><div class="card-title"><span class="ico">${icon('zap')}</span><h3>إرسال تجريبي لرقمي</h3></div>
         <div class="row"><input class="input ltr" id="myPhone" inputmode="tel" placeholder="05XXXXXXXX" value="${esc(S.myPhone || '')}" style="text-align:left"><button class="btn soft" id="testBtn">${icon('send')} أرسل</button></div>
@@ -787,7 +787,7 @@ async function step5(b) {
   }
   $$('[data-sim]', b).forEach((x) => x.addEventListener('click', () => { W.sim = x.dataset.sim === 'rotate' ? 'rotate' : +x.dataset.sim; step5(b); }));
   $('#perm', b)?.addEventListener('click', async () => { await bridge.requestPermissions(); step5(b); });
-  const syncSpeed = () => { $$('#speed [data-sp]', b).forEach((x) => x.classList.toggle('on', +x.dataset.sp === W.delaySec)); $('#dl', b).textContent = W.delaySec + ' ث'; $('#delay', b).value = W.delaySec; summary(); };
+  const syncSpeed = () => { $$('#speed [data-sp]', b).forEach((x) => x.classList.toggle('on', +x.dataset.sp === W.delaySec)); $('#dl', b).textContent = W.delaySec ? W.delaySec + ' ث' : 'فوري'; $('#delay', b).value = W.delaySec; summary(); };
   $$('#speed [data-sp]', b).forEach((x) => x.addEventListener('click', () => { W.delaySec = +x.dataset.sp; syncSpeed(); setSetting('delaySec', W.delaySec); }));
   $('#delay', b).addEventListener('input', (e) => { W.delaySec = +e.target.value; syncSpeed(); });
   $('#delay', b).addEventListener('change', () => setSetting('delaySec', W.delaySec));
@@ -819,7 +819,7 @@ async function start(b, recs, sims, simLabel) {
   }
   const later = isNative && W.when === 'later';
   if (later && (!W.at || W.at < Date.now() + 30000)) return toast('اختر وقتًا لاحقًا للجدولة', 'err');
-  const ok = await confirmDlg(later ? 'جدولة الحملة؟' : 'بدء الإرسال؟', `${later ? `تبدأ <b>${esc(fmtAt(W.at))}</b> تلقائيًا.<br>` : ''}سيتم إرسال <b class="num">${fmt(recs.length)}</b> رسالة (<b class="num">${fmt(W.totalSegments ?? recs.length)}</b> جزء) من <b>${esc(simLabel)}</b> بفاصل <b class="num">${W.delaySec}</b> ثوانٍ.`, { ok: later ? 'جدولة' : 'ابدأ الإرسال' });
+  const ok = await confirmDlg(later ? 'جدولة الحملة؟' : 'بدء الإرسال؟', `${later ? `تبدأ <b>${esc(fmtAt(W.at))}</b> تلقائيًا.<br>` : ''}سيتم إرسال <b class="num">${fmt(recs.length)}</b> رسالة (<b class="num">${fmt(W.totalSegments ?? recs.length)}</b> جزء) من <b>${esc(simLabel)}</b> ${W.delaySec ? `بفاصل <b class="num">${W.delaySec}</b> ث` : 'بأقصى سرعة (فوري)'}.<br><small class="muted">أي رسالة تفشل يُعاد إرسالها تلقائيًا مرة واحدة في نهاية الحملة.</small>`, { ok: later ? 'جدولة' : 'ابدأ الإرسال' });
   if (!ok) return;
   const btn = $('#start', b);
   btn.disabled = true;
@@ -873,7 +873,7 @@ function askBackground() {
 }
 
 /** "غدًا 11:00 ص" / "اليوم 9:30 م" / "الأحد 12/14 8:00 ص" */
-const SPEEDS = [[1, 'أقصى سرعة'], [2, 'سريع'], [3, 'عادي'], [5, 'هادئ'], [8, 'آمن']];
+const SPEEDS = [[0, 'فوري'], [1, 'سريع جدًا'], [2, 'سريع'], [3, 'عادي'], [5, 'هادئ'], [8, 'آمن']];
 /** تقدير واقعي للمدة: الفاصل يبدأ من لحظة الإرسال، لكن الرسائل الطويلة تحتاج وقتًا للشبكة (~0.8ث لكل جزء، حتى 3 رسائل معًا) */
 export function estimateSec(n, segs, delay) {
   if (!n) return 0;

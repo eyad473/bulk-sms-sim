@@ -68,7 +68,7 @@ public class SmsBridge {
             st.put("pos", 0);
             st.put("total", items.length());
             st.put("state", "running");
-            st.put("delayMs", Math.max(1000, delayMs));
+            st.put("delayMs", Math.max(0, delayMs));
             st.put("subIds", new JSONArray(subIdsJson == null || subIdsJson.isEmpty() ? "[]" : subIdsJson));
             st.put("fresh", true);
             CampaignStore.saveActive(act, st);

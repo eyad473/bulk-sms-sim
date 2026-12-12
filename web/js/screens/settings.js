@@ -18,7 +18,7 @@ export function mount(view) {
       <div class="field"><label>طول الرقم بدون الصفر والمفتاح</label><input class="input num" id="nl" type="number" min="6" max="12" value="${esc(S.nationalLength)}"></div>
       <div class="field"><label>صيغة الإرسال</label>${seg('format', [['local', 'محلية 059…'], ['intl', 'دولية +970…']])}</div></div></div>
     <div class="card"><div class="card-title"><span class="ico">${icon('send')}</span><h2>الإرسال</h2></div><div class="grid g2">
-      <div class="field"><label>الفاصل الافتراضي: <b class="num" id="dv">${S.delaySec}</b> ث</label><input type="range" id="dl" min="1" max="60" value="${S.delaySec}"></div>
+      <div class="field"><label>الفاصل الافتراضي: <b class="num" id="dv">${S.delaySec}</b> ث</label><input type="range" id="dl" min="0" max="60" value="${S.delaySec}"></div>
       <div class="field"><label>الشريحة الافتراضية</label>${isNative && sims.length ? seg('defaultSim', [['auto', 'تلقائي'], ...sims.map((s) => [s.subId, `SIM ${s.slot + 1}`]), ...(sims.length > 1 ? [['rotate', 'تناوب']] : [])]) : '<span class="muted small">متاح في تطبيق أندرويد</span>'}</div></div></div>
     ${isNative ? `<div class="card"><div class="card-title"><span class="ico">${icon('battery')}</span><h2>تشغيل موثوق في الخلفية</h2>
       <span class="badge ${bridge.isReady().battery ? 'ok' : 'warn'}">${bridge.isReady().battery ? 'مفعّل' : 'توفير البطارية يعمل'}</span></div>

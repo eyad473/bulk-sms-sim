@@ -233,9 +233,7 @@ public class SmsService extends Service {
             updateNotification();
             if (pos >= total) break;
             // الفاصل يُحسب من لحظة إرسال الرسالة (لا بعد وصول تأكيدها) مع تذبذب بسيط ±15% لحماية الشريحة
-            long jitter = (long) (delayMs * (rnd.nextDouble() * 0.3 - 0.15));
-            long wait = Math.max(1000, delayMs + jitter);
-            long until = started + wait;
+            long until = started + waitFor();
             synchronized (LOCK) {
                 while (System.currentTimeMillis() < until && !"cancelled".equals(state)) {
                     try { LOCK.wait(Math.max(1, until - System.currentTimeMillis())); } catch (InterruptedException e) { return; }
@@ -246,6 +244,8 @@ public class SmsService extends Service {
         }
         // انتظار تأكيدات آخر الرسائل قبل إعلان اكتمال الحملة
         if (!"cancelled".equals(state)) awaitInflight(0);
+        // إعادة محاولة تلقائية (مرة واحدة) لكل رسالة فشلت، بنفس الشريحة
+        if (!"cancelled".equals(state)) retryPass();
         if ("cancelled".equals(state)) {
             Events.campaign(this, cid, "cancelled", pos, total);
         } else {
@@ -265,6 +265,63 @@ public class SmsService extends Service {
         if (n == 0) return -1;
         return subIds.optInt(k % n, -1);
     }
+
+    /** الفاصل الفعلي: 0 = فوري (فقط بقدر ما تسمح الشبكة)، وإلا الفاصل مع تذبذب بسيط ±15% */
+    private long waitFor() {
+        if (delayMs <= 0) return 0;
+        long jitter = (long) (delayMs * (rnd.nextDouble() * 0.3 - 0.15));
+        return Math.max(500, delayMs + jitter);
+    }
+
+    private boolean sleepUntil(long until) {
+        synchronized (LOCK) {
+            while (System.currentTimeMillis() < until && !"cancelled".equals(state)) {
+                try { LOCK.wait(Math.max(1, until - System.currentTimeMillis())); } catch (InterruptedException e) { return false; }
+            }
+        }
+        return !"cancelled".equals(state);
+    }
+
+    /** يعيد إرسال الرسائل التي فشلت في هذه الجولة مرة واحدة تلقائيًا */
+    private void retryPass() {
+        java.util.ArrayList<JSONObject> again = new java.util.ArrayList<>();
+        for (int k = 0; k < items.length(); k++) {
+            JSONObject it = items.optJSONObject(k);
+            if (it == null) continue;
+            int i = it.optInt("i", k), a = it.optInt("a", 0);
+            SmsStatusReceiver.Track t = SmsStatusReceiver.TRACKS.get(SmsStatusReceiver.key(cid, i, a));
+            if (t == null || t.sentFail == 0) continue;
+            try {
+                JSONObject c = new JSONObject(it.toString());
+                c.put("i", i); c.put("a", a + 1); c.put("sub", t.sub);
+                again.add(c);
+            } catch (Exception ignored) {}
+        }
+        if (again.isEmpty()) return;
+        retrying = again.size();
+        updateNotification();
+        // مهلة قصيرة لتستعيد الشبكة/المودم حالتها
+        if (!sleepUntil(System.currentTimeMillis() + 15000)) return;
+        for (JSONObject it : again) {
+            synchronized (LOCK) {
+                while ("paused".equals(state)) {
+                    try { LOCK.wait(1000); } catch (InterruptedException e) { return; }
+                }
+            }
+            if ("cancelled".equals(state)) return;
+            keepAwake();
+            long started = System.currentTimeMillis();
+            SmsStatusReceiver.Track t = sendOne(it, it.optInt("i"));
+            if (t != null) inflight.add(t);
+            retrying--;
+            updateNotification();
+            if (!sleepUntil(started + Math.max(waitFor(), 1000))) return;
+            awaitInflight(MAX_INFLIGHT - 1);
+        }
+        awaitInflight(0);
+        retrying = 0;
+    }
+    private int retrying = 0;
 
     private void awaitInflight(int keep) {
         while (inflight.size() > keep) {
@@ -335,7 +392,8 @@ public class SmsService extends Service {
         boolean paused = "paused".equals(state);
         PendingIntent toggle = PendingIntent.getService(this, 3, new Intent(this, SmsService.class).setAction(paused ? ACTION_RESUME : ACTION_PAUSE), f | PendingIntent.FLAG_UPDATE_CURRENT);
         String title = paused ? "الإرسال متوقف مؤقتًا" : "جارٍ إرسال الرسائل";
-        String text = "تم " + pos + " من " + total + (failCount > 0 ? " · فشل " + failCount : "");
+        String text = retrying > 0 ? "إعادة إرسال الفاشل تلقائيًا · باقي " + retrying
+                : "تم " + pos + " من " + total + (failCount > 0 ? " · فشل " + failCount : "");
         return new NotificationCompat.Builder(this, App.CH_SENDING)
                 .setSmallIcon(R.drawable.ic_stat_sms)
                 .setColor(0xFF0B6A60)

@@ -47,7 +47,7 @@ public class Scheduler extends BroadcastReceiver {
         e.put("cid", cid);
         e.put("at", at);
         e.put("subIds", subIds);
-        e.put("delayMs", Math.max(1000, delayMs));
+        e.put("delayMs", Math.max(0, delayMs));
         e.put("total", new JSONArray(itemsJson).length());
         JSONArray a = without(list(c), cid);
         a.put(e);
