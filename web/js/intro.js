@@ -1,7 +1,7 @@
 // شاشة الترحيب — أبو عمر البيك
 // الحركة: anime.js (MIT). القصة: طائرة رسائل تصل لفقاعة الرسالة في المنتصف، تُكتب الرسالة (نقاط الكتابة)،
 // ثم تنطلق لكل المستلمين حول الدائرة وكل مستلم يضيء بعلامة التسليم — هذا هو الإرسال الجماعي.
-// الاسم: كشف سينمائي كلمة كلمة بانقلاب ثلاثي الأبعاد وشعاع ضوء، ولمسه يمرر موجة على كلماته.
+// الاسم: ظهور رسمي هادئ بلا تفاعلات.
 // التفاعل: شبكة نجوم تنجذب للإصبع، زخرفة تتوهج تحت اللمس، ميلان ثلاثي الأبعاد، لمس الشعار يعيد البث،
 // والدخول بالسحب (أو اللمس) على شريط الدخول.
 import { animate, createTimeline, stagger, svg, utils, spring as springEase } from '../vendor/anime.esm.min.js';
@@ -153,35 +153,10 @@ function broadcast(delay = 0, reset = true) {
   });
 }
 
-/* ═════════ الاسم: كشف سينمائي كلمة كلمة ═════════
-   خط ذهبي يمتد من المنتصف، ثم تصعد الكلمات من خلف حافة خفية واحدة تلو الأخرى (من اليمين لليسار)
-   بانقلاب ثلاثي الأبعاد وتلاشي الضبابية، ثم يمر شعاع ضوء واحد متصل على الاسم كله. */
-const nameWords = () => $$('#inName .nm-w');
-/** شعاع الضوء: موقع واحد مشترك لكل الكلمات حتى يبدو كأنه يمر على اسم واحد متصل */
-function nameShine(duration = 1500) {
-  const line = $('#inName .nm-line'), lb = line.getBoundingClientRect(), W = lb.width;
-  nameWords().forEach((w) => { const r = w.getBoundingClientRect(); w.style.setProperty('--off', (r.left - lb.left).toFixed(1) + 'px'); });
-  line.style.setProperty('--lw', W.toFixed(1) + 'px');
-  const o = { x: W };
-  return animate(o, { x: -W, duration, ease: 'inOutSine', onUpdate: () => line.style.setProperty('--sx', o.x.toFixed(1) + 'px') });
-}
+/* ═════════ الاسم: ظهور رسمي هادئ ═════════ */
 function writeName() {
-  const soft = !lite();
-  animate('#inName .nm-rule', { scaleX: [0, 1], opacity: [0, 1], duration: 1200, ease: 'outExpo' });
-  animate('#inName .nm-rule b', { scale: [0, 1], rotate: [-135, 45], duration: 1100, delay: 200, ease: springEase({ stiffness: 180, damping: 12 }) });
-  animate(nameWords(), {
-    translateY: ['175%', '0%'], rotateX: [-80, 0], opacity: [0, 1], ...(soft ? { filter: ['blur(10px)', 'blur(0px)'] } : {}),
-    duration: 1300, delay: stagger(170, { start: 180 }), ease: 'outExpo',
-    onComplete: () => nameWords().forEach((w) => { w.style.filter = ''; }),
-  });
-  later(1050, () => { nameShine(1600); $('#inName').classList.add('done'); });
-}
-/** لمس الاسم: موجة تمر على الكلمات + شعاع ضوء */
-function nameWave(x, y) {
-  animate(nameWords(), { translateY: [0, -16, 0], scale: [1, 1.06, 1], duration: 900, delay: stagger(90), ease: 'inOutSine' });
-  fx?.burst(x, y, 18, 3.5);
-  nameShine(1200);
-  if (tapped) try { navigator.vibrate?.(10); } catch {}
+  animate('#inName .nm-txt', { opacity: [0, 1], translateY: [10, 0], duration: 1100, ease: 'outCubic' });
+  animate('#inName .nm-rule', { scaleX: [0, 1], opacity: [0, 1], duration: 1000, delay: 350, ease: 'outCubic' });
 }
 
 /* ═════════ الخط الزمني ═════════ */
@@ -249,7 +224,6 @@ function interact() {
     tapped = true; move(e); root.classList.add('lit');
     if (e.target.closest('[data-in-skip]')) return exit(true);
     if (e.target.closest('#inSlide')) return;
-    if (e.target.closest('#inName')) return nameWave(e.clientX, e.clientY);
     if (e.target.closest('#inEmblem')) {
       animate('.em', { rotateY: '+=360', duration: 1400, ease: springEase({ stiffness: 90, damping: 12 }) });
       impact(1.3);
@@ -332,7 +306,7 @@ async function init() {
   root.style.setProperty('--mx', c.x + 'px'); root.style.setProperty('--my', c.y + 'px');
   build();
   root.classList.add('run');
-  if (reduced) { tl.seek(tl.duration); utils.set('#inName .nm-rule', { scaleX: 1, opacity: 1 }); utils.set(nameWords(), { opacity: 1 }); typeLines(); countUp(); broadcast(0); } else tl.play();
+  if (reduced) { tl.seek(tl.duration); utils.set('#inName .nm-rule', { scaleX: 1, opacity: 1 }); utils.set('#inName .nm-txt', { opacity: 1 }); typeLines(); countUp(); broadcast(0); } else tl.play();
   const stopTilt = interact();
   window.addEventListener('rasael:intro-done', stopTilt, { once: true });
   // لمعة دورية على الدرع والاسم
@@ -340,7 +314,6 @@ async function init() {
     if (!root.isConnected || leaving) return;
     animate('.em .em-sheen', { translateX: [-160, 360], duration: 1200, ease: 'inOutSine' });
     if (Date.now() - lastTouch > 2500) broadcast(200, false);
-    later(300, () => nameShine());
     later(4200, shine);
   });
   // خروج تلقائي إن لم يتفاعل المستخدم
