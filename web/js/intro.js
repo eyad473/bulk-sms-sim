@@ -1,7 +1,7 @@
 // شاشة الترحيب — أبو عمر البيك
 // الحركة: anime.js (MIT). القصة: طائرة رسائل تصل لفقاعة الرسالة في المنتصف، تُكتب الرسالة (نقاط الكتابة)،
 // ثم تنطلق لكل المستلمين حول الدائرة وكل مستلم يضيء بعلامة التسليم — هذا هو الإرسال الجماعي.
-// الاسم: جزيئات ذهبية تنسكب من الفقاعة وتكتبه من اليمين لليسار، ولمسه يبعثرها ثم تعود بنابض.
+// الاسم: كشف سينمائي كلمة كلمة بانقلاب ثلاثي الأبعاد وشعاع ضوء، ولمسه يمرر موجة على كلماته.
 // التفاعل: شبكة نجوم تنجذب للإصبع، زخرفة تتوهج تحت اللمس، ميلان ثلاثي الأبعاد، لمس الشعار يعيد البث،
 // والدخول بالسحب (أو اللمس) على شريط الدخول.
 import { animate, createTimeline, stagger, svg, utils, spring as springEase } from '../vendor/anime.esm.min.js';
@@ -21,7 +21,7 @@ const LINES = [
 ];
 const timers = [];
 const later = (ms, fn) => timers.push(setTimeout(fn, ms));
-let leaving = false, lastTouch = 0, fx = null, nm = null, tl = null, tapped = false;
+let leaving = false, lastTouch = 0, fx = null, tl = null, tapped = false;
 
 /* ═════════ شبكة النجوم والشرارات (Canvas) ═════════ */
 class Fx {
@@ -81,108 +81,6 @@ class Fx {
     requestAnimationFrame(this.loop);
   }
   stop() { this.on = false; removeEventListener('resize', this.resize); }
-}
-
-/* ═════════ الاسم: جزيئات ذهبية تنسكب من فقاعة الرسالة وتكتب «أبو عمر البيك» ═════════
-   كل جزيء يطير على منحنى خاص به إلى نقطة من حروف الاسم، بالترتيب من اليمين لليسار (اتجاه الكتابة العربية)،
-   والنص الحقيقي يتكشّف خلفها. لمس الاسم يبعثر الجزيئات ثم تعود بنابض فيزيائي لمكانها. */
-class NameFx {
-  constructor(cv, txt) {
-    this.cv = cv; this.ctx = cv.getContext('2d'); this.txt = txt;
-    this.dpr = Math.min(lite() ? 1 : 2, devicePixelRatio || 1);
-    this.P = []; this.mode = 'idle'; this.alpha = 1; this.raf = 0; this.touch = null;
-    this.tick = this.tick.bind(this);
-    this.resize(); addEventListener('resize', this.resize);
-  }
-  resize = () => { this.w = innerWidth; this.h = innerHeight; this.cv.width = this.w * this.dpr; this.cv.height = this.h * this.dpr; if (this.mode === 'idle') this.sample(); };
-  /** يرسم الاسم بنفس خط ومكان النص الحقيقي على لوحة مخفية ويأخذ نقاطه */
-  sample() {
-    const r = this.txt.getBoundingClientRect(), cs = getComputedStyle(this.txt);
-    if (!r.width) return;
-    const off = document.createElement('canvas'), W = Math.ceil(r.width), H = Math.ceil(r.height);
-    off.width = W; off.height = H;
-    const c = off.getContext('2d', { willReadFrequently: true });
-    c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
-    const m = c.measureText(this.txt.textContent);
-    const fa = m.fontBoundingBoxAscent ?? m.actualBoundingBoxAscent, fd = m.fontBoundingBoxDescent ?? m.actualBoundingBoxDescent;
-    const lh = parseFloat(cs.lineHeight) || H;
-    c.fillStyle = '#000'; c.fillText(this.txt.textContent, W / 2, (lh - (fa + fd)) / 2 + fa);
-    const d = c.getImageData(0, 0, W, H).data, step = lite() ? 3 : 2.1, pts = [];
-    for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) if (d[((y | 0) * W + (x | 0)) * 4 + 3] > 140) pts.push([r.left + x, r.top + y, y / H]);
-    this.box = r; this.T = pts; this.sz = step + 0.3;
-  }
-  /** المشهد الأول: الانسكاب من الفقاعة. onReveal(t0, span) لمزامنة تكشّف النص */
-  pour(src, dur = 1500) {
-    this.sample(); if (!this.T?.length) return 0;
-    const { box } = this, now = performance.now();
-    this.P = this.T.map(([tx, ty, v]) => {
-      const sx = src.x + (Math.random() - 0.5) * src.w, sy = src.y + (Math.random() - 0.5) * src.h;
-      const mx = (sx + tx) / 2, my = (sy + ty) / 2, side = (Math.random() - 0.5) * 2;
-      const order = (box.right - tx) / box.width; // يمين → يسار
-      return { tx, ty, v, sx, sy, cx: mx + side * 140 + (tx - box.left - box.width / 2) * 0.35, cy: my - 40 + Math.random() * 60,
-        t0: now + order * dur * 0.55 + Math.random() * 180, d: dur * (0.5 + Math.random() * 0.25), x: sx, y: sy, vx: 0, vy: 0, land: 0 };
-    });
-    this.mode = 'fly'; this.alpha = 1; this.start();
-    return dur * 0.55 + dur * 0.5; // تقريبًا متى يصل نصفها
-  }
-  /** المشهد التفاعلي: انفجار من نقطة اللمس ثم عودة بنابض */
-  scatter(x, y) {
-    if (this.mode === 'fly') return false;
-    if (!this.T?.length) this.sample();
-    if (this.mode !== 'phys') this.P = this.T.map(([tx, ty, v]) => ({ tx, ty, v, x: tx, y: ty, vx: 0, vy: 0 }));
-    for (const p of this.P) {
-      const dx = p.x - x, dy = p.y - y, dist = Math.hypot(dx, dy) || 1, f = (14 + Math.random() * 10) * Math.max(0.25, 1 - dist / 380);
-      p.vx += (dx / dist) * f + (Math.random() - 0.5) * 4; p.vy += (dy / dist) * f - Math.random() * 4;
-    }
-    this.mode = 'phys'; this.alpha = 1; this.calm = 0; this.start();
-    return true;
-  }
-  start() { if (!this.raf) this.raf = requestAnimationFrame(this.tick); }
-  tick(now) {
-    this.raf = 0;
-    const { ctx, P } = this;
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); ctx.clearRect(0, 0, this.w, this.h);
-    if (this.mode === 'idle' || !P.length) return;
-    if (!lite()) ctx.globalCompositeOperation = 'lighter';
-    const B = [new Path2D(), new Path2D(), new Path2D()], F = [new Path2D(), new Path2D(), new Path2D()];
-    let alive = 0, energy = 0;
-    if (this.mode === 'fly') {
-      for (const p of P) {
-        const k = (now - p.t0) / p.d;
-        if (k <= 0) { alive++; continue; }
-        const b = p.v < 0.4 ? 0 : p.v < 0.72 ? 1 : 2;
-        if (k >= 1) { p.land = p.land || now; const age = now - p.land; if (age < 800) { alive++; F[age < 160 ? 0 : b].rect(p.tx - 1.2, p.ty - 1.2, this.sz, this.sz); } continue; }
-        alive++;
-        const e = 1 - Math.pow(1 - k, 3), e0 = Math.max(0, 1 - Math.pow(1 - Math.max(0, k - 0.07), 3));
-        const q = (t, a, c, z) => (1 - t) * (1 - t) * a + 2 * (1 - t) * t * c + t * t * z;
-        const x = q(e, p.sx, p.cx, p.tx), y = q(e, p.sy, p.cy, p.ty);
-        B[b].moveTo(q(e0, p.sx, p.cx, p.tx), q(e0, p.sy, p.cy, p.ty)); B[b].lineTo(x, y);
-      }
-      if (!alive) this.mode = 'idle';
-    } else {
-      const T = this.touch;
-      for (const p of P) {
-        if (T) { const dx = p.x - T.x, dy = p.y - T.y, dd = dx * dx + dy * dy; if (dd < 4900) { const f = 1.6 * (1 - dd / 4900); const dist = Math.sqrt(dd) || 1; p.vx += (dx / dist) * f; p.vy += (dy / dist) * f; } }
-        p.vx = (p.vx + (p.tx - p.x) * 0.045) * 0.86; p.vy = (p.vy + (p.ty - p.y) * 0.045) * 0.86;
-        const ox = p.x, oy = p.y; p.x += p.vx; p.y += p.vy;
-        energy += p.vx * p.vx + p.vy * p.vy;
-        const b = p.v < 0.4 ? 0 : p.v < 0.72 ? 1 : 2;
-        if (Math.abs(p.vx) + Math.abs(p.vy) > 1.2) { B[b].moveTo(ox, oy); B[b].lineTo(p.x, p.y); } else F[b].rect(p.x - 1.2, p.y - 1.2, this.sz, this.sz);
-      }
-      energy /= P.length;
-      if (energy < 0.02 && !T) {
-        if (!this.calm) { this.calm = now; this.onSettle?.(); }
-        this.alpha = Math.max(0, 1 - (now - this.calm) / 500);
-        if (this.alpha <= 0) this.mode = 'idle';
-      }
-    }
-    const C = ['255,246,214', '247,210,119', '214,150,40'];
-    ctx.globalAlpha = this.alpha; ctx.lineWidth = lite() ? 2 : 1.8;
-    for (let i = 0; i < 3; i++) { ctx.strokeStyle = ctx.fillStyle = `rgb(${C[i]})`; ctx.stroke(B[i]); ctx.fill(F[i]); }
-    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    if (this.mode !== 'idle') this.start(); else ctx.clearRect(0, 0, this.w, this.h);
-  }
-  stop() { cancelAnimationFrame(this.raf); this.mode = 'idle'; removeEventListener('resize', this.resize); }
 }
 
 /* ═════════ أدوات ═════════ */
@@ -255,24 +153,35 @@ function broadcast(delay = 0, reset = true) {
   });
 }
 
-/** يتحكم بتكشّف النص الحقيقي (قناع من اليمين لليسار) */
-function reveal(to, duration, delay = 0, ease = 'inOutSine') {
-  const el = $('#inName .nm-txt'), o = { v: +el.style.getPropertyValue('--rv') || 0 };
-  return animate(o, { v: to, duration, delay, ease, onUpdate: () => el.style.setProperty('--rv', o.v.toFixed(4)) });
+/* ═════════ الاسم: كشف سينمائي كلمة كلمة ═════════
+   خط ذهبي يمتد من المنتصف، ثم تصعد الكلمات من خلف حافة خفية واحدة تلو الأخرى (من اليمين لليسار)
+   بانقلاب ثلاثي الأبعاد وتلاشي الضبابية، ثم يمر شعاع ضوء واحد متصل على الاسم كله. */
+const nameWords = () => $$('#inName .nm-w');
+/** شعاع الضوء: موقع واحد مشترك لكل الكلمات حتى يبدو كأنه يمر على اسم واحد متصل */
+function nameShine(duration = 1500) {
+  const line = $('#inName .nm-line'), lb = line.getBoundingClientRect(), W = lb.width;
+  nameWords().forEach((w) => { const r = w.getBoundingClientRect(); w.style.setProperty('--off', (r.left - lb.left).toFixed(1) + 'px'); });
+  line.style.setProperty('--lw', W.toFixed(1) + 'px');
+  const o = { x: W };
+  return animate(o, { x: -W, duration, ease: 'inOutSine', onUpdate: () => line.style.setProperty('--sx', o.x.toFixed(1) + 'px') });
 }
-function nameShine() {
-  const el = $('#inName .nm-txt'); el.classList.remove('shine'); void el.offsetWidth; el.classList.add('shine');
-}
-/** المشهد الكامل للاسم */
 function writeName() {
-  const b = $('.em .bubble-bg').getBoundingClientRect();
-  nm.pour({ x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width * 0.7, h: b.height * 0.5 }, 1600);
-  reveal(1, 1350, 850, 'inOutSine');
-  later(2100, () => {
-    animate('#inName .nm-rule', { scaleX: [0, 1], duration: 1100, ease: 'outExpo' });
-    animate('#inName .nm-rule b', { scale: [0, 1], rotate: [0, 45], duration: 900, ease: springEase({ stiffness: 200, damping: 11 }) });
-    nameShine();
+  const soft = !lite();
+  animate('#inName .nm-rule', { scaleX: [0, 1], opacity: [0, 1], duration: 1200, ease: 'outExpo' });
+  animate('#inName .nm-rule b', { scale: [0, 1], rotate: [-135, 45], duration: 1100, delay: 200, ease: springEase({ stiffness: 180, damping: 12 }) });
+  animate(nameWords(), {
+    translateY: ['175%', '0%'], rotateX: [-80, 0], opacity: [0, 1], ...(soft ? { filter: ['blur(10px)', 'blur(0px)'] } : {}),
+    duration: 1300, delay: stagger(170, { start: 180 }), ease: 'outExpo',
+    onComplete: () => nameWords().forEach((w) => { w.style.filter = ''; }),
   });
+  later(1050, () => { nameShine(1600); $('#inName').classList.add('done'); });
+}
+/** لمس الاسم: موجة تمر على الكلمات + شعاع ضوء */
+function nameWave(x, y) {
+  animate(nameWords(), { translateY: [0, -16, 0], scale: [1, 1.06, 1], duration: 900, delay: stagger(90), ease: 'inOutSine' });
+  fx?.burst(x, y, 18, 3.5);
+  nameShine(1200);
+  if (tapped) try { navigator.vibrate?.(10); } catch {}
 }
 
 /* ═════════ الخط الزمني ═════════ */
@@ -334,20 +243,13 @@ function interact() {
     lastTouch = Date.now(); mx = Math.round(e.clientX); my = Math.round(e.clientY);
     tilt((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
     if (fx && (e.pointerType !== 'mouse' || e.buttons)) fx.touch = { x: e.clientX, y: e.clientY };
-    if (nm?.touch) nm.touch = { x: e.clientX, y: e.clientY };
   };
   root.addEventListener('pointermove', move, { passive: true });
   root.addEventListener('pointerdown', (e) => {
     tapped = true; move(e); root.classList.add('lit');
     if (e.target.closest('[data-in-skip]')) return exit(true);
     if (e.target.closest('#inSlide')) return;
-    if (e.target.closest('#inName') && nm?.scatter(e.clientX, e.clientY)) {
-      nm.touch = { x: e.clientX, y: e.clientY };
-      animate('#inName .nm-txt', { opacity: 0, duration: 90, ease: 'linear' });
-      nm.onSettle = () => { animate('#inName .nm-txt', { opacity: [0, 1], duration: 420, ease: 'outQuad' }); later(250, nameShine); };
-      if (tapped) try { navigator.vibrate?.(10); } catch {}
-      return;
-    }
+    if (e.target.closest('#inName')) return nameWave(e.clientX, e.clientY);
     if (e.target.closest('#inEmblem')) {
       animate('.em', { rotateY: '+=360', duration: 1400, ease: springEase({ stiffness: 90, damping: 12 }) });
       impact(1.3);
@@ -355,7 +257,7 @@ function interact() {
     }
     fx?.burst(e.clientX, e.clientY, 22, 4);
   });
-  const up = () => { if (fx) fx.touch = null; if (nm) nm.touch = null; root.classList.remove('lit'); };
+  const up = () => { if (fx) fx.touch = null; root.classList.remove('lit'); };
   root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up); root.addEventListener('pointerleave', up);
   root.addEventListener('mousemove', () => root.classList.add('lit'), { once: true });
   const ori = (e) => { if (e.gamma != null && Date.now() - lastTouch > 1500) tilt(e.gamma / 22, (e.beta - 45) / 22); };
@@ -402,7 +304,7 @@ function exit(quick = false) {
   root.style.pointerEvents = 'none';
   const done = () => {
     if (!root.isConnected) return;
-    tl?.pause(); fx?.stop(); nm?.stop(); root.remove();
+    tl?.pause(); fx?.stop(); root.remove();
     const t = html.dataset.theme || 'auto';
     const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
     window.AndroidSMS?.setStatusBar?.(dark ? 'dark' : 'light');
@@ -410,7 +312,7 @@ function exit(quick = false) {
   };
   if (quick || reduced) { animate(root, { opacity: 0, duration: 260, ease: 'outQuad', onComplete: done }); return; }
   impact(0.8);
-  animate('.in-stage > :not(.in-emblem), .in-foot, .in-skip, #inFx, #nmFx', { opacity: 0, translateY: 20, duration: 380, ease: 'inQuad' });
+  animate('.in-stage > :not(.in-emblem), .in-foot, .in-skip, #inFx', { opacity: 0, translateY: 20, duration: 380, ease: 'inQuad' });
   animate('#inEmblem', { scale: [1, 1.12, 7], opacity: [1, 1, 0], duration: 900, ease: 'inExpo' });
   animate(root, { opacity: 0, duration: 420, delay: 520, ease: 'outQuad', onComplete: done });
   setTimeout(done, 1600);
@@ -426,12 +328,11 @@ async function init() {
   await Promise.race([document.fonts?.load('700 60px "IBM Plex Sans Arabic"'), new Promise((r) => setTimeout(r, 600))]).catch(() => {});
   await fillStats();
   fx = new Fx($('#inFx'));
-  nm = new NameFx($('#nmFx'), $('#inName .nm-txt'));
   const c = center($('#inEmblem'));
   root.style.setProperty('--mx', c.x + 'px'); root.style.setProperty('--my', c.y + 'px');
   build();
   root.classList.add('run');
-  if (reduced) { tl.seek(tl.duration); $('#inName .nm-txt').style.setProperty('--rv', '1'); utils.set('#inName .nm-rule', { scaleX: 1 }); typeLines(); countUp(); broadcast(0); } else tl.play();
+  if (reduced) { tl.seek(tl.duration); utils.set('#inName .nm-rule', { scaleX: 1, opacity: 1 }); utils.set(nameWords(), { opacity: 1 }); typeLines(); countUp(); broadcast(0); } else tl.play();
   const stopTilt = interact();
   window.addEventListener('rasael:intro-done', stopTilt, { once: true });
   // لمعة دورية على الدرع والاسم
@@ -439,7 +340,7 @@ async function init() {
     if (!root.isConnected || leaving) return;
     animate('.em .em-sheen', { translateX: [-160, 360], duration: 1200, ease: 'inOutSine' });
     if (Date.now() - lastTouch > 2500) broadcast(200, false);
-    if (nm?.mode === 'idle') later(300, nameShine);
+    later(300, () => nameShine());
     later(4200, shine);
   });
   // خروج تلقائي إن لم يتفاعل المستخدم
