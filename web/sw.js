@@ -1,8 +1,8 @@
 // Service Worker: يعمل بدون إنترنت (cache-first للواجهة + تحديث في الخلفية)
-const VERSION = 'rasael-v7';
+const VERSION = 'rasael-v8';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/intro.css', 'icons/icon.svg', 'icons/icon-192.png',
-  'js/app.js', 'js/intro.js', 'js/ui.js', 'js/db.js', 'js/state.js', 'js/bridge.js', 'js/campaign.js', 'js/excel.js', 'js/report.js', 'js/updates.js', 'version.json', 'vendor/exceljs.min.js', 'vendor/anime.esm.min.js', 'vendor/fonts/aref-ruqaa-arabic-700-normal.woff2',
+  'js/app.js', 'js/intro.js', 'js/ui.js', 'js/db.js', 'js/state.js', 'js/bridge.js', 'js/campaign.js', 'js/excel.js', 'js/report.js', 'js/updates.js', 'version.json', 'vendor/exceljs.min.js', 'vendor/anime.esm.min.js',
   'js/screens/home.js', 'js/screens/wizard.js', 'js/screens/live.js', 'js/screens/history.js', 'js/screens/library.js', 'js/screens/settings.js',
   'js/engine/text.js', 'js/engine/phone.js', 'js/engine/sms.js', 'js/engine/csv.js', 'js/engine/dictionary.js', 'js/engine/table.js', 'js/engine/template.js', 'js/engine/sheet.js',
   'workers/excel.worker.js', 'vendor/xlsx.mjs', 'vendor/fonts/fonts.css',

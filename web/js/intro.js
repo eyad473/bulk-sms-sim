@@ -1,7 +1,8 @@
 // شاشة الترحيب — أبو عمر البيك
-// الحركة: anime.js (MIT) — خط زمني واحد: رسم الشعار خطًا خطًا، طائرة رسائل تسلّم رسالتها للشعار،
-// موجة صدمة وشرارات، كتابة الاسم بالذهب، ثم الترحيب والإحصاءات. والتفاعل: شبكة نجوم تنجذب للإصبع،
-// مصباح يكشف الزخرفة، ميلان ثلاثي الأبعاد، ولمس الشعار يقلبه ويطلق الشرارات.
+// الحركة: anime.js (MIT). القصة: طائرة رسائل تصل لفقاعة الرسالة في المنتصف، تُكتب الرسالة (نقاط الكتابة)،
+// ثم تنطلق لكل المستلمين حول الدائرة وكل مستلم يضيء بعلامة التسليم — هذا هو الإرسال الجماعي.
+// التفاعل: شبكة نجوم تنجذب للإصبع، زخرفة تتوهج تحت اللمس، ميلان ثلاثي الأبعاد، لمس الشعار يعيد البث،
+// والدخول بالسحب (أو اللمس) على شريط الدخول.
 import { animate, createTimeline, stagger, svg, utils, spring as springEase } from '../vendor/anime.esm.min.js';
 import * as db from './db.js';
 
@@ -82,7 +83,7 @@ class Fx {
 }
 
 /* ═════════ أدوات ═════════ */
-const greeting = () => { const h = new Date().getHours(); return h >= 4 && h < 12 ? 'صباح الخير ☀️ حيّاك الله' : h < 17 && h >= 12 ? 'نهارك سعيد، حيّاك الله' : 'مساء الخير 🌙 حيّاك الله'; };
+const greeting = () => { const h = new Date().getHours(); return h >= 4 && h < 12 ? 'صباح الخير، حيّاك الله' : h < 17 && h >= 12 ? 'نهارك سعيد، حيّاك الله' : 'مساء الخير، حيّاك الله'; };
 const center = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 }; };
 
 /** مسار الطائرة: من أسفل الشاشة، لفّة حول الشعار، ثم تدخل في قلبه */
@@ -128,48 +129,79 @@ function impact(power = 1) {
   if (tapped) try { navigator.vibrate?.(power > 1 ? [12, 40, 18] : 15); } catch {}
 }
 
+/** بث الرسالة لكل المستلمين: كل نبضة تمشي على شعاعها، وعند وصولها يضيء المستلم بعلامة التسليم */
+function broadcast(delay = 0, reset = true) {
+  const spokes = $$('.em .spoke'), pulses = $$('.em .pulse'), nodes = $$('.em .node'), cnt = $('#emCount');
+  if (reset) { nodes.forEach((n) => n.classList.remove('ok')); cnt.textContent = '0'; }
+  let got = reset ? 0 : nodes.length;
+  const D = svg.createDrawable(spokes);
+  utils.set(D, { draw: '0 0' });
+  animate(D, { draw: ['0 0', '0 1', '1 1'], duration: 1000, delay: stagger(70, { start: delay }), ease: 'inOutSine' });
+  pulses.forEach((p, k) => {
+    const mp = svg.createMotionPath(spokes[k]);
+    utils.set(p, { opacity: 0 });
+    animate(p, { ...mp, duration: 640, delay: delay + k * 70 + 120, ease: 'inQuad',
+      onBegin: () => utils.set(p, { opacity: 1 }),
+      onComplete: () => {
+        utils.set(p, { opacity: 0 });
+        if (!root.isConnected) return;
+        nodes[k].classList.add('ok'); if (reset) { got++; cnt.textContent = String(got); }
+        animate(nodes[k].querySelector('.node-in'), { scale: [1.45, 1], duration: 700, ease: springEase({ stiffness: 260, damping: 10 }) });
+        const r = nodes[k].getBoundingClientRect(); fx?.burst(r.left + r.width / 2, r.top + r.height / 2, 9, 2.6);
+      } });
+  });
+}
+
 /* ═════════ الخط الزمني ═════════ */
 function build() {
   const trail = $('#inTrail');
   trail.setAttribute('d', flightPath());
   const D = (sel) => svg.createDrawable(root.querySelectorAll(sel));
-  const ring1 = D('.em .ring1'), ring2 = D('.em .ring2'), stars = D('.em .st'), rim = D('.em .rim'), lines = D('.em .ln'), path = D('#inTrail');
-  utils.set([...ring1, ...ring2, ...stars, ...rim, ...lines, ...path], { draw: '0 0' });
-  utils.set('#inPlane', { opacity: 0 });
+  const ring1 = D('.em .ring1'), orbit = D('.em .orbit'), rim = D('.em .rim'), checks = D('.em .ck'), path = D('#inTrail');
+  utils.set([...ring1, ...orbit, ...rim, ...checks, ...path, ...D('.em .spoke')], { draw: '0 0' });
   const mp = svg.createMotionPath('#inTrail');
-  const spring = springEase({ stiffness: 170, damping: 11 });
+  const spring = springEase({ stiffness: 170, damping: 12 });
 
   tl = createTimeline({ defaults: { ease: 'inOutQuart' }, autoplay: false });
   tl.add('.in-skip, .in-foot', { opacity: [0, 1], duration: 600, ease: 'outQuad' }, 300)
+    // القرص الخارجي
     .add(ring1, { draw: ['0 0', '0 1'], duration: 1100 }, 100)
-    .add(ring2, { draw: ['0 0', '0 1'], duration: 900 }, 350)
-    .add('.em .em-ticks', { opacity: [0, 0.8], duration: 700, ease: 'outQuad' }, 700)
-    .add(stars, { draw: ['0 0', '0 1'], duration: 1200, delay: stagger(160) }, 400)
-    // الطائرة ترسم مسارها وتلف حول الشعار ثم تدخل في قلبه
+    .add('.em .em-ticks', { opacity: [0, 0.8], duration: 700, ease: 'outQuad' }, 600)
+    .add(orbit, { draw: ['0 0', '0 1'], duration: 1200 }, 350)
+    // المستلمون يظهرون حول المدار
+    .add('.em .node-in', { opacity: [0, 1], scale: [0, 1], duration: 900, delay: stagger(70), ease: spring }, 700)
+    // الطائرة ترسم مسارها وتدخل في قلب الفقاعة
     .add('#inPlane', { opacity: [0, 1], duration: 200, ease: 'linear' }, 300)
     .add('#inPlane', { ...mp, duration: 1750, ease: 'inOutSine' }, 300)
     .add(path, { draw: ['0 0', '0 1'], duration: 1750, ease: 'inOutSine' }, 300)
     .add(path, { draw: '1 1', duration: 600, ease: 'inQuad' }, 1650)
     .add('#inPlane', { scale: [1, 0], opacity: 0, duration: 260, ease: 'inQuad' }, 1900)
-    // رسم الشعار خطًا خطًا
-    .add(lines, { draw: ['0 0', '0 1'], duration: 1250, delay: stagger(110), ease: 'inOutSine' }, 600)
-    .add(rim, { draw: ['0 0', '0 1'], duration: 1100 }, 700)
+    // فقاعة الرسالة
+    .add(rim, { draw: ['0 0', '0 1'], duration: 1300, ease: 'inOutSine' }, 650)
     .call(() => impact(1), 2050)
-    .add('.em .fl', { opacity: [0, 1], duration: 650, delay: stagger(70), ease: 'outQuad' }, 2000)
-    .add('.em .ln', { opacity: [1, 0], duration: 700, ease: 'outQuad' }, 2350)
-    .add('.em .em-crown', { translateY: [-90, 0], scale: [1.5, 1], duration: 1100, ease: spring }, 2100)
-    .add('.em .em-sheen', { translateX: [-160, 360], duration: 1100, ease: 'inOutSine' }, 2400)
-    // الاسم بالذهب
+    .add('.em .bubble-bg', { opacity: [0, 1], duration: 600, ease: 'outQuad' }, 1950)
+    .add('.em .em-sheen', { translateX: [-160, 360], duration: 1000, ease: 'inOutSine' }, 2200)
+    // نقاط الكتابة: الرسالة تُكتب
+    .add('.em .dots circle', { opacity: [0, 1], scale: [0, 1], duration: 400, delay: stagger(90), ease: 'outBack' }, 2150)
+    .add('.em .dots circle', { translateY: [0, -9, 0], duration: 520, delay: stagger(120), ease: 'inOutSine' }, 2500)
+    .add('.em .dots circle', { translateY: [0, -9, 0], duration: 520, delay: stagger(120), ease: 'inOutSine' }, 3000)
+    .add('.em .dots circle', { opacity: 0, scale: 0.3, duration: 260, delay: stagger(50), ease: 'inQuad' }, 3550)
+    // أُرسلت: علامة التسليم المزدوجة + البث لكل المستلمين
+    .add(checks, { draw: ['0 0', '0 1'], duration: 500, delay: stagger(160), ease: 'outQuad' }, 3700)
+    .call(() => broadcast(0), 3750)
+    .add('.em .em-count', { opacity: [0, 1], duration: 500 }, 3800)
+    // الاسم
     .add('#inGreet', { opacity: [0, 1], translateY: [14, 0], duration: 700, ease: 'outExpo' }, 2300)
-    .add('#inName .nl', { strokeDashoffset: [1600, 0], duration: 1500, ease: 'inOutSine' }, 2400)
+    .add('#inName .nl', { strokeDashoffset: [1100, 0], duration: 1500, ease: 'inOutSine' }, 2400)
     .add('#inName .nf', { opacity: [0, 1], duration: 800, ease: 'outQuad' }, 3300)
     .add('#inName .nl', { opacity: [1, 0], duration: 600 }, 3700)
-    .add('#inName .nm-shine', { translateX: [0, 900], duration: 1300, ease: 'inOutSine' }, 3700)
+    .add('#inName .nm-shine', { translateX: [0, 900], duration: 1300, ease: 'inOutSine' }, 3800)
     .add('#inSub', { opacity: [0, 1], duration: 500, ease: 'outQuad' }, 3500)
     .call(() => typeLines(), 3600)
-    .add('.in-chip', { opacity: [0, 1], translateY: [24, 0], scale: [0.9, 1], duration: 900, delay: stagger(110), ease: spring }, 3700)
-    .call(() => countUp(), 3800)
-    .add('.in-go', { opacity: [0, 1], scale: [0.6, 1], duration: 1000, ease: spring }, 4000);
+    .add('.in-chip', { opacity: [0, 1], translateY: [24, 0], scale: [0.9, 1], duration: 900, delay: stagger(110), ease: spring }, 3900)
+    .call(() => countUp(), 4000)
+    .add('.in-slide', { opacity: [0, 1], translateY: [20, 0], duration: 900, ease: spring }, 4200)
+    .add('.sl-knob svg', { translateX: [0, -8, 0, -8, 0], duration: 1100, ease: 'inOutSine' }, 5000);
   return tl;
 }
 
@@ -186,11 +218,12 @@ function interact() {
   root.addEventListener('pointermove', move, { passive: true });
   root.addEventListener('pointerdown', (e) => {
     tapped = true; move(e); root.classList.add('lit');
-    if (e.target.closest('[data-in-go]')) return exit();
     if (e.target.closest('[data-in-skip]')) return exit(true);
+    if (e.target.closest('#inSlide')) return;
     if (e.target.closest('#inEmblem')) {
       animate('.em', { rotateY: '+=360', duration: 1400, ease: springEase({ stiffness: 90, damping: 12 }) });
-      return impact(1.3);
+      impact(1.3);
+      return broadcast(250);
     }
     fx?.burst(e.clientX, e.clientY, 22, 4);
   });
@@ -199,8 +232,37 @@ function interact() {
   root.addEventListener('mousemove', () => root.classList.add('lit'), { once: true });
   const ori = (e) => { if (e.gamma != null && Date.now() - lastTouch > 1500) tilt(e.gamma / 22, (e.beta - 45) / 22); };
   addEventListener('deviceorientation', ori, { passive: true });
-  root.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') exit(e.key === 'Escape'); });
+  root.addEventListener('keydown', (e) => { if (e.key === 'Escape') exit(true); });
+  slider();
   return () => removeEventListener('deviceorientation', ori);
+}
+
+/** شريط «اسحب للدخول»: سحب للنهاية يدخل، والإفلات قبلها يرجع بنابض. لمسة بلا سحب تكمل السحب تلقائيًا */
+function slider() {
+  const el = $('#inSlide'), knob = el.querySelector('.sl-knob');
+  const st = { p: 0 };
+  const set = (p) => { st.p = Math.max(0, Math.min(1, p)); el.style.setProperty('--p', st.p.toFixed(4)); };
+  let x0 = 0, p0 = 0, moved = false, run = null, active = false;
+  const finish = () => { run?.pause(); run = animate(st, { p: 1, duration: 320, ease: 'outQuad', onUpdate: () => set(st.p), onComplete: () => exit() }); };
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); run?.pause(); active = true; moved = false; x0 = e.clientX; p0 = st.p; el.classList.add('drag'); lastTouch = Date.now();
+    try { el.setPointerCapture(e.pointerId); } catch {}
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!active) return;
+    const w = el.clientWidth - knob.offsetWidth - 6, dx = x0 - e.clientX; // نحو اليسار (اتجاه القراءة العربية)
+    if (Math.abs(dx) > 4) moved = true;
+    set(p0 + dx / w); lastTouch = Date.now();
+    if (st.p >= 0.98) { active = false; el.classList.remove('drag'); finish(); }
+  });
+  const end = () => {
+    if (!active) return;
+    active = false; el.classList.remove('drag');
+    if (!moved || st.p > 0.6) return finish();
+    run = animate(st, { p: 0, duration: 700, ease: springEase({ stiffness: 220, damping: 14 }), onUpdate: () => set(st.p) });
+  };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); finish(); } });
 }
 
 /* ═════════ الخروج: الشعار يقترب نحوك وتنفتح الشاشة ═════════ */
@@ -233,20 +295,21 @@ async function init() {
   window.AndroidSMS?.setStatusBar?.('dark');
   $('#inGreet').textContent = greeting();
   $('#inYear').textContent = new Date().getFullYear();
-  await Promise.race([document.fonts?.load('700 60px "Aref Ruqaa"'), new Promise((r) => setTimeout(r, 700))]).catch(() => {});
+  await Promise.race([document.fonts?.load('700 60px "IBM Plex Sans Arabic"'), new Promise((r) => setTimeout(r, 600))]).catch(() => {});
   await fillStats();
   fx = new Fx($('#inFx'));
   const c = center($('#inEmblem'));
   root.style.setProperty('--mx', c.x + 'px'); root.style.setProperty('--my', c.y + 'px');
   build();
   root.classList.add('run');
-  if (reduced) { tl.seek(tl.duration); typeLines(); countUp(); } else tl.play();
+  if (reduced) { tl.seek(tl.duration); typeLines(); countUp(); broadcast(0); } else tl.play();
   const stopTilt = interact();
   window.addEventListener('rasael:intro-done', stopTilt, { once: true });
   // لمعة دورية على الدرع والاسم
   later(5200, function shine() {
     if (!root.isConnected || leaving) return;
     animate('.em .em-sheen', { translateX: [-160, 360], duration: 1200, ease: 'inOutSine' });
+    if (Date.now() - lastTouch > 2500) broadcast(200, false);
     animate('#inName .nm-shine', { translateX: [0, 900], duration: 1400, delay: 300, ease: 'inOutSine' });
     later(4200, shine);
   });

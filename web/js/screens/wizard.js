@@ -306,7 +306,7 @@ async function step3(b) {
       <p class="small">${dupMode === 'keep'
         ? `لن يُحذف أي رقم — كل صف (كل عائلة) ستصله رسالته الخاصة حتى لو كان الرقم مشتركًا. عدد الرسائل لهذه الأرقام: <b class="num">${fmt(r.valid.filter((v) => v.shared > 1).length)}</b>.`
         : `سيُرسل لكل رقم مرة واحدة فقط (لأول صف)، واستُبعد <b class="num">${fmt(r.duplicates.length)}</b> صفًا.`} <a href="#" data-dtab>عرض القائمة</a></p>
-      <div class="seg mt-s" id="dupMode"><button data-d="keep" class="${dupMode === 'keep' ? 'on' : ''}">أرسل لكل صف ✓</button><button data-d="skip" class="${dupMode === 'skip' ? 'on' : ''}">مرة لكل رقم فقط</button></div>
+      <div class="seg mt-s" id="dupMode"><button data-d="keep" class="${dupMode === 'keep' ? 'on' : ''}">أرسل لكل صف</button><button data-d="skip" class="${dupMode === 'skip' ? 'on' : ''}">مرة لكل رقم فقط</button></div>
     </div></div>` : ''}
     <div class="card"><div class="row wrap between mb"><div class="tabs" id="tabs">
       <button data-t="invalid">غير صالح <span class="n num">${fmt(r.invalid.length)}</span></button><button data-t="duplicates">مكرر <span class="n num">${fmt(r.duplicates.length)}</span></button>

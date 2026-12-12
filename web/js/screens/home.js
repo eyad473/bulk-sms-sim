@@ -56,7 +56,7 @@ function simCards() {
 }
 
 export function mount(view) {
-  view.innerHTML = `<div class="page-head"><div><h1>مرحبًا 👋</h1><p>أرسل رسائل مخصصة لآلاف المستلمين من ملف Excel مباشرة من شريحتك.</p></div>
+  view.innerHTML = `<div class="page-head"><div><h1>مرحبًا</h1><p>أرسل رسائل مخصصة لآلاف المستلمين من ملف Excel مباشرة من شريحتك.</p></div>
     <a class="btn primary lg" href="#/new">${icon('plus')} حملة جديدة</a></div>
     <div class="stack" id="homeBody">
       <div class="grid g4" id="stats"></div>

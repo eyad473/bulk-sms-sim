@@ -60,7 +60,7 @@ function handle(ev) {
       if (m.notes) LS('notes', JSON.stringify({ title: m.title, notes: m.notes, version: m.versionName }));
       if (ev.webReady) readyBar(ev.webReady);
       if (ev.apkNewer) apkBar(m);
-      if (manual && !ev.webReady && !ev.apkNewer) toast('أنت على آخر نسخة ✓', 'ok');
+      if (manual && !ev.webReady && !ev.apkNewer) toast('أنت على آخر نسخة', 'ok');
       manual = false;
       break;
     }
@@ -79,7 +79,7 @@ function handle(ev) {
       break;
     }
     case 'apk-ready':
-      if (apkModal) $('#apkPct', apkModal.el).textContent = 'تم التحقق من الملف ✓ — جارٍ التثبيت…';
+      if (apkModal) $('#apkPct', apkModal.el).textContent = 'تم التحقق من الملف — جارٍ التثبيت…';
       break;
     case 'need-install-permission':
       if (apkModal) { apkModal.close(); apkModal = null; }

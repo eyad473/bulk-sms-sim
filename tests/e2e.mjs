@@ -125,7 +125,7 @@ await step('intro: welcome screen shows, reacts, exits', async () => {
   if (+(await q.$eval('#inName .nf', (e) => getComputedStyle(e).opacity)) < 0.9) throw new Error('name not shown');
   await q.tap('#inEmblem'); await q.waitForTimeout(150);
   await q.screenshot({ path: OUT + '/00-intro.png' });
-  await q.tap('[data-in-go]'); await q.waitForSelector('#intro', { state: 'detached', timeout: 3000 });
+  await q.tap('#inSlide'); await q.waitForSelector('#intro', { state: 'detached', timeout: 3000 });
   await q.reload(); await q.waitForTimeout(400);
   if (await q.$('#intro')) throw new Error('intro shown twice in one session');
   await m.close();

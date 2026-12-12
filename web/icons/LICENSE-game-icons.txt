@@ -1,3 +1,2 @@
-Emblem symbols (eagle-emblem, laurel-crown, crown by Lorc; paper-plane by Delapouite; shield by sbed)
-from https://game-icons.net — licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
-Modified: recolored with gradients, scaled and combined into one emblem.
+Paper-plane symbol by Delapouite from https://game-icons.net — licensed under CC BY 3.0
+(https://creativecommons.org/licenses/by/3.0/). Modified: recolored and scaled.

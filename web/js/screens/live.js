@@ -246,7 +246,7 @@ export async function mount(view, [cid]) {
   rebuildIdx(); refresh(false);
   const off = subscribe((id, kind, ev) => {
     if (id !== c.id) return;
-    if (kind === 'campaign' && ev.state === 'done') { confetti(); toast('اكتملت الحملة 🎉 — يمكنك تنزيل تقرير Excel الآن', 'ok', 6000); }
+    if (kind === 'campaign' && ev.state === 'done') { confetti(); toast('اكتملت الحملة — يمكنك تنزيل تقرير Excel الآن', 'ok', 6000); }
     if (kind === 'sync' || kind === 'retry') rebuildIdx();
     refresh(true);
   });
