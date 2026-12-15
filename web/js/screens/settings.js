@@ -24,9 +24,7 @@ export function mount(view) {
       <span class="badge ${bridge.isReady().battery ? 'ok' : 'warn'}">${bridge.isReady().battery ? 'مفعّل' : 'توفير البطارية يعمل'}</span></div>
       <p class="small muted mb">عطّل توفير البطارية للتطبيق حتى لا يوقف النظام الإرسال أثناء إطفاء الشاشة.</p>
       <div class="row wrap"><button class="btn soft" id="batt">${icon('battery')} تعطيل توفير البطارية</button><button class="btn ghost" id="perms">${icon('shield')} الصلاحيات</button></div></div>` : ''}
-    <div class="card"><div class="card-title"><span class="ico">${icon('sun')}</span><h2>المظهر</h2></div>${seg('theme', [['auto', 'تلقائي', 'monitor'], ['light', 'فاتح', 'sun'], ['dark', 'داكن', 'moon']])}
-      <div class="row between mt wrap" style="gap:10px"><label class="row" style="gap:10px"><span class="switch"><input type="checkbox" id="introOn" ${localStorage.getItem('intro') !== 'off' ? 'checked' : ''}><span></span></span><span class="small">شاشة الترحيب عند فتح التطبيق</span></label>
-        <button class="btn ghost sm" id="introNow">${icon('sparkles')} عرضها الآن</button></div></div>
+    <div class="card"><div class="card-title"><span class="ico">${icon('sun')}</span><h2>المظهر</h2></div>${seg('theme', [['auto', 'تلقائي', 'monitor'], ['light', 'فاتح', 'sun'], ['dark', 'داكن', 'moon']])}</div>
     <div class="card"><div class="card-title"><span class="ico">${icon('save')}</span><h2>البيانات</h2></div>
       <div class="row wrap"><button class="btn soft" id="bk">${icon('download')} تصدير نسخة احتياطية</button>
       <label class="btn soft">${icon('upload')} استيراد نسخة<input type="file" id="imp" accept=".json,application/json" hidden></label>
@@ -36,7 +34,7 @@ export function mount(view) {
     <div class="card"><div class="card-title"><span class="ico">${icon('info')}</span><h2>حول</h2></div>
       <p class="small">رسائل — الإصدار <span class="num">${esc(bridge.appVersion())}</span></p>
       <p class="small muted">تطوير وبرمجة: <b style="color:var(--text)">أبو عمر البيك</b><br>© <span class="num">${new Date().getFullYear()}</span> جميع الحقوق محفوظة</p>
-      <p class="xs muted mt-s">مكونات مفتوحة المصدر: رمز الطائرة من game-icons.net (Delapouite — CC BY 3.0) · الحركة anime.js (MIT) · خط IBM Plex Sans Arabic (OFL) · SheetJS و ExcelJS (Apache/MIT)</p>
+      <p class="xs muted mt-s">مكونات مفتوحة المصدر: خط IBM Plex Sans Arabic (OFL) · SheetJS و ExcelJS (Apache/MIT)</p>
       <div class="row wrap mt-s"><a class="btn ghost sm" href="${REPO_URL}" target="_blank" rel="noopener">${icon('external')} المستودع</a>${isNative ? '' : `<a class="btn soft sm" href="${APK_URL}">${icon('download')} تحميل التطبيق</a>`}</div></div>
   </div>`;
   stagger($('#sb', view));
@@ -56,8 +54,6 @@ export function mount(view) {
   $('#pre', view).addEventListener('change', (e) => setSetting('mobilePrefixes', list(e.target.value)));
   $('#nl', view).addEventListener('change', (e) => setSetting('nationalLength', Number(e.target.value) || 9));
   $('#dl', view).addEventListener('input', (e) => ($('#dv', view).textContent = e.target.value));
-  $('#introOn', view).addEventListener('change', (e) => { try { localStorage.setItem('intro', e.target.checked ? 'on' : 'off'); } catch {} });
-  $('#introNow', view).addEventListener('click', () => { try { sessionStorage.removeItem('introShown'); localStorage.setItem('intro', 'on'); } catch {} location.hash = '#/home'; location.reload(); });
   $('#dl', view).addEventListener('change', (e) => setSetting('delaySec', +e.target.value));
   $('#bk', view).addEventListener('click', async () => {
     const data = await db.exportAll();

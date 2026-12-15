@@ -27,12 +27,6 @@ mkdir -p "$TMP/exceljs" && tar -xzf "$TMP"/exceljs-*.tgz -C "$TMP/exceljs"
 cp "$TMP/exceljs/package/dist/exceljs.min.js" "$VENDOR/exceljs.min.js"
 cp "$TMP/exceljs/package/LICENSE" "$VENDOR/exceljs.LICENSE"
 
-ANIME_VER="5.0.1"
-echo "› animejs@$ANIME_VER (حركات شاشة الترحيب، MIT)"
-( cd "$TMP" && npm pack "animejs@$ANIME_VER" --silent >/dev/null )
-mkdir -p "$TMP/anime" && tar -xzf "$TMP"/animejs-*.tgz -C "$TMP/anime"
-cp "$TMP/anime/package/dist/bundles/anime.esm.min.js" "$VENDOR/anime.esm.min.js"
-cp "$TMP/anime/package/LICENSE.md" "$VENDOR/anime.LICENSE"
 
 echo "› $FONT_PKG@$FONT_VER"
 ( cd "$TMP" && npm pack "$FONT_PKG@$FONT_VER" --silent >/dev/null )

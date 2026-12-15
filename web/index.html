@@ -13,60 +13,14 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="css/app.css">
-<link rel="stylesheet" href="css/intro.css">
 <script>
   // تطبيق الثيم قبل الرسم لتجنب الوميض
   try { var t = localStorage.getItem('theme') || 'auto'; document.documentElement.dataset.theme = t; } catch (e) {}
-  // شاشة الترحيب: مرة لكل تشغيل، على الرئيسية فقط، ويمكن إيقافها من الإعدادات
-  try { if (localStorage.getItem('intro') === 'off' || sessionStorage.getItem('introShown') || !/^(#\/?(home)?)?$/.test(location.hash)) document.documentElement.classList.add('no-intro'); } catch (e) {}
   if (window.AndroidSMS) document.documentElement.classList.add('native');
   else if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('lite');
 </script>
 </head>
 <body>
-<!-- شاشة الترحيب — أبو عمر البيك (الطائرة: game-icons.net CC BY 3.0، الحركة: anime.js MIT، الخط: IBM Plex Sans Arabic OFL) -->
-<div id="intro" role="dialog" aria-label="مرحبًا — أبو عمر البيك">
-  <div class="in-bg"><i class="in-rays"></i><i class="in-blob b1"></i><i class="in-blob b2"></i></div>
-  <div class="in-pattern"></div><div class="in-torch"></div>
-  <canvas id="inFx" aria-hidden="true"></canvas>
-  <svg class="in-flight" id="inFlight" aria-hidden="true"><path class="in-trail" id="inTrail" d="M0 0"/>
-    <g id="inPlane"><g transform="scale(.065) rotate(45) translate(-256 -256)"><path d="M480 40L32 296l112.148 37.383L448 72 209.404 355.135 320 392 480 40zM208 376l-16 96 49.932-83.863L208 376z"/></g></g></svg>
-  <button class="in-skip" type="button" data-in-skip>تخطّي</button>
-  <div class="in-stage">
-    <div class="in-emblem" id="inEmblem"><div class="in-tilt"><i class="in-glow"></i>
-      <svg class="em" viewBox="-20 -20 440 440" aria-hidden="true">
-        <defs>
-          <linearGradient id="emGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c1"/><stop offset=".35" stop-color="#f4c95d"/><stop offset=".7" stop-color="#c98f22"/><stop offset="1" stop-color="#ffe39a"/></linearGradient>
-          <linearGradient id="emBubble" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#138a7e"/><stop offset=".55" stop-color="#08504a"/><stop offset="1" stop-color="#03211f"/></linearGradient>
-          <linearGradient id="emSheen" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-          <clipPath id="emBubbleClip"><path d="M151 143h98a26 26 0 0 1 26 26v48a26 26 0 0 1-26 26h-26l-25 22v-22h-47a26 26 0 0 1-26-26v-48a26 26 0 0 1 26-26z"/></clipPath>
-        </defs>
-        <g class="em-dial"><circle class="dr ring1" cx="200" cy="200" r="196"/><path class="em-ticks" d="M383.0 200.0L392.0 200.0 M382.3 215.9L387.3 216.4 M380.2 231.8L385.1 232.6 M376.8 247.4L381.6 248.7 M372.0 262.6L376.7 264.3 M365.9 277.3L370.4 279.5 M358.5 291.5L366.3 296.0 M349.9 305.0L354.0 307.8 M340.2 317.6L344.0 320.8 M329.4 329.4L332.9 332.9 M317.6 340.2L320.8 344.0 M305.0 349.9L307.8 354.0 M291.5 358.5L296.0 366.3 M277.3 365.9L279.5 370.4 M262.6 372.0L264.3 376.7 M247.4 376.8L248.7 381.6 M231.8 380.2L232.6 385.1 M215.9 382.3L216.4 387.3 M200.0 383.0L200.0 392.0 M184.1 382.3L183.6 387.3 M168.2 380.2L167.4 385.1 M152.6 376.8L151.3 381.6 M137.4 372.0L135.7 376.7 M122.7 365.9L120.5 370.4 M108.5 358.5L104.0 366.3 M95.0 349.9L92.2 354.0 M82.4 340.2L79.2 344.0 M70.6 329.4L67.1 332.9 M59.8 317.6L56.0 320.8 M50.1 305.0L46.0 307.8 M41.5 291.5L33.7 296.0 M34.1 277.3L29.6 279.5 M28.0 262.6L23.3 264.3 M23.2 247.4L18.4 248.7 M19.8 231.8L14.9 232.6 M17.7 215.9L12.7 216.4 M17.0 200.0L8.0 200.0 M17.7 184.1L12.7 183.6 M19.8 168.2L14.9 167.4 M23.2 152.6L18.4 151.3 M28.0 137.4L23.3 135.7 M34.1 122.7L29.6 120.5 M41.5 108.5L33.7 104.0 M50.1 95.0L46.0 92.2 M59.8 82.4L56.0 79.2 M70.6 70.6L67.1 67.1 M82.4 59.8L79.2 56.0 M95.0 50.1L92.2 46.0 M108.5 41.5L104.0 33.7 M122.7 34.1L120.5 29.6 M137.4 28.0L135.7 23.3 M152.6 23.2L151.3 18.4 M168.2 19.8L167.4 14.9 M184.1 17.7L183.6 12.7 M200.0 17.0L200.0 8.0 M215.9 17.7L216.4 12.7 M231.8 19.8L232.6 14.9 M247.4 23.2L248.7 18.4 M262.6 28.0L264.3 23.3 M277.3 34.1L279.5 29.6 M291.5 41.5L296.0 33.7 M305.0 50.1L307.8 46.0 M317.6 59.8L320.8 56.0 M329.4 70.6L332.9 67.1 M340.2 82.4L344.0 79.2 M349.9 95.0L354.0 92.2 M358.5 108.5L366.3 104.0 M365.9 122.7L370.4 120.5 M372.0 137.4L376.7 135.7 M376.8 152.6L381.6 151.3 M380.2 168.2L385.1 167.4 M382.3 184.1L387.3 183.6"/></g>
-        <circle class="dr orbit" cx="200" cy="200" r="160"/>
-        <g class="spokes"><path class="dr spoke" d="M238.3 107.6L253.2 71.6"/><path class="dr spoke" d="M292.4 161.7L328.4 146.8"/><path class="dr spoke" d="M292.4 238.3L328.4 253.2"/><path class="dr spoke" d="M238.3 292.4L253.2 328.4"/><path class="dr spoke" d="M161.7 292.4L146.8 328.4"/><path class="dr spoke" d="M107.6 238.3L71.6 253.2"/><path class="dr spoke" d="M107.6 161.7L71.6 146.8"/><path class="dr spoke" d="M161.7 107.6L146.8 71.6"/></g>
-        <g class="pulses"><circle class="pulse" r="4"/><circle class="pulse" r="4"/><circle class="pulse" r="4"/><circle class="pulse" r="4"/><circle class="pulse" r="4"/><circle class="pulse" r="4"/><circle class="pulse" r="4"/><circle class="pulse" r="4"/></g>
-        <g class="em-orbit"><g class="node" transform="translate(261.2 52.2)"><g class="node-in"><circle class="nd-bg" r="17"/><circle class="nd-rim" r="17"/><g class="nd-user" transform="translate(-9 -9.6) scale(.75)"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></g><path class="nd-ok" d="M-6.5 .5l4.5 4.5 9-9.5"/></g></g><g class="node" transform="translate(347.8 138.8)"><g class="node-in"><circle class="nd-bg" r="17"/><circle class="nd-rim" r="17"/><g class="nd-user" transform="translate(-9 -9.6) scale(.75)"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></g><path class="nd-ok" d="M-6.5 .5l4.5 4.5 9-9.5"/></g></g><g class="node" transform="translate(347.8 261.2)"><g class="node-in"><circle class="nd-bg" r="17"/><circle class="nd-rim" r="17"/><g class="nd-user" transform="translate(-9 -9.6) scale(.75)"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></g><path class="nd-ok" d="M-6.5 .5l4.5 4.5 9-9.5"/></g></g><g class="node" transform="translate(261.2 347.8)"><g class="node-in"><circle class="nd-bg" r="17"/><circle class="nd-rim" r="17"/><g class="nd-user" transform="translate(-9 -9.6) scale(.75)"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></g><path class="nd-ok" d="M-6.5 .5l4.5 4.5 9-9.5"/></g></g><g class="node" transform="translate(138.8 347.8)"><g class="node-in"><circle class="nd-bg" r="17"/><circle class="nd-rim" r="17"/><g class="nd-user" transform="translate(-9 -9.6) scale(.75)"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></g><path class="nd-ok" d="M-6.5 .5l4.5 4.5 9-9.5"/></g></g><g class="node" transform="translate(52.2 261.2)"><g class="node-in"><circle class="nd-bg" r="17"/><circle class="nd-rim" r="17"/><g class="nd-user" transform="translate(-9 -9.6) scale(.75)"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></g><path class="nd-ok" d="M-6.5 .5l4.5 4.5 9-9.5"/></g></g><g class="node" transform="translate(52.2 138.8)"><g class="node-in"><circle class="nd-bg" r="17"/><circle class="nd-rim" r="17"/><g class="nd-user" transform="translate(-9 -9.6) scale(.75)"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></g><path class="nd-ok" d="M-6.5 .5l4.5 4.5 9-9.5"/></g></g><g class="node" transform="translate(138.8 52.2)"><g class="node-in"><circle class="nd-bg" r="17"/><circle class="nd-rim" r="17"/><g class="nd-user" transform="translate(-9 -9.6) scale(.75)"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></g><path class="nd-ok" d="M-6.5 .5l4.5 4.5 9-9.5"/></g></g></g>
-        <g class="em-bubble">
-          <path class="fl bubble-bg" d="M151 143h98a26 26 0 0 1 26 26v48a26 26 0 0 1-26 26h-26l-25 22v-22h-47a26 26 0 0 1-26-26v-48a26 26 0 0 1 26-26z"/>
-          <g clip-path="url(#emBubbleClip)"><rect class="em-sheen" x="60" y="130" width="60" height="150" fill="url(#emSheen)"/></g>
-          <path class="dr rim" d="M151 143h98a26 26 0 0 1 26 26v48a26 26 0 0 1-26 26h-26l-25 22v-22h-47a26 26 0 0 1-26-26v-48a26 26 0 0 1 26-26z"/>
-          <g class="dots"><circle cx="168" cy="193" r="9"/><circle cx="200" cy="193" r="9"/><circle cx="232" cy="193" r="9"/></g>
-          <g class="checks" transform="translate(161.6 154.6) scale(3.2)"><path class="dr ck" d="M18 6 7 17l-5-5"/><path class="dr ck" d="m22 10-7.5 7.5L13 16"/></g>
-        </g>
-        <text class="em-count" x="200" y="300" text-anchor="middle"><tspan id="emCount">0</tspan> / 8</text>
-      </svg>
-      <i class="in-shock"></i><i class="in-shock"></i></div></div>
-    <p class="in-greet" id="inGreet">حيّاك الله</p>
-    <h1 class="in-name" id="inName"><span class="nm-txt">أبو عمر البيك</span><i class="nm-rule"></i></h1>
-    <p class="in-sub" id="inSub">&nbsp;</p>
-    <div class="in-stats" id="inStats"></div>
-    <div class="in-slide" id="inSlide" role="button" tabindex="0" aria-label="اسحب للدخول إلى رسائل">
-      <i class="sl-fill"></i><span class="sl-text">اسحب للدخول إلى رسائل</span>
-      <span class="sl-knob"><svg><use href="#i-send"/></svg></span>
-    </div>
-  </div>
-    <div class="in-foot">© <span id="inYear">2026</span> رسائل — تطوير وبرمجة <b>أبو عمر البيك</b></div>
-</div>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
   <defs>
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></symbol>

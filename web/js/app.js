@@ -1,5 +1,4 @@
 // رسائل — نقطة الدخول: التوجيه، التنقل، المزامنة، PWA
-import './intro.js'; // شاشة الترحيب أولًا
 import { $, $$, icon, initRipple, transition, closeTopModal, toast, esc } from './ui.js';
 import { loadSettings, applyTheme, S, APK_URL } from './state.js';
 import { isNative, bridge } from './bridge.js';

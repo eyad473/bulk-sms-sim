@@ -51,8 +51,10 @@ public class SmsService extends Service {
     private JSONArray subIds;
     private long delayMs = 6000;
     private final Random rnd = new Random();
-    /** رسائل أُرسلت ولم يصل تأكيد الشبكة لها بعد. نكمل الإرسال دون انتظارها (بحد أقصى) فيصير الفاصل هو الوقت الحقيقي بين الرسائل */
-    private static final int MAX_INFLIGHT = 3;
+    /** رسائل سُلّمت لنظام الهاتف ولم يصل تأكيد الشبكة لها بعد. لا ننتظر التأكيدات (نظام الهاتف يصفّ الرسائل ويرسلها بنفسه)،
+     *  فالسرعة يحددها الفاصل الذي اختاره المستخدم فقط. الحد هنا للأمان فقط حتى لا يتكدس طابور المودم بلا نهاية */
+    private static final int MAX_INFLIGHT = 12;
+    private long lastPersist = 0;
     private final java.util.ArrayDeque<SmsStatusReceiver.Track> inflight = new java.util.ArrayDeque<>();
 
     /** هل توجد حملة أخرى (غير cid) قيد الإرسال أو متوقفة مؤقتًا؟ */
@@ -229,7 +231,9 @@ public class SmsService extends Service {
                 if (t != null) inflight.add(t);
             }
             pos++;
-            persist();
+            // حفظ الموضع كل ثانية تقريبًا بدل كل رسالة (أخف وأسرع، والاستئناف بعد قتل التطبيق يبقى دقيقًا)
+            long now = System.currentTimeMillis();
+            if (now - lastPersist > 1000 || pos >= total) { persist(); lastPersist = now; }
             updateNotification();
             if (pos >= total) break;
             // الفاصل يُحسب من لحظة إرسال الرسالة (لا بعد وصول تأكيدها) مع تذبذب بسيط ±15% لحماية الشريحة
@@ -239,9 +243,10 @@ public class SmsService extends Service {
                     try { LOCK.wait(Math.max(1, until - System.currentTimeMillis())); } catch (InterruptedException e) { return; }
                 }
             }
-            // لا نترك أكثر من MAX_INFLIGHT رسائل بلا تأكيد (حماية للمودم وترتيب الإرسال)
+            // صمام أمان فقط: لا يتراكم أكثر من MAX_INFLIGHT رسالة في طابور المودم
             awaitInflight(MAX_INFLIGHT - 1);
         }
+        persist();
         // انتظار تأكيدات آخر الرسائل قبل إعلان اكتمال الحملة
         if (!"cancelled".equals(state)) awaitInflight(0);
         // إعادة محاولة تلقائية (مرة واحدة) لكل رسالة فشلت، بنفس الشريحة
@@ -301,7 +306,7 @@ public class SmsService extends Service {
         retrying = again.size();
         updateNotification();
         // مهلة قصيرة لتستعيد الشبكة/المودم حالتها
-        if (!sleepUntil(System.currentTimeMillis() + 15000)) return;
+        if (!sleepUntil(System.currentTimeMillis() + 5000)) return;
         for (JSONObject it : again) {
             synchronized (LOCK) {
                 while ("paused".equals(state)) {
@@ -315,7 +320,7 @@ public class SmsService extends Service {
             if (t != null) inflight.add(t);
             retrying--;
             updateNotification();
-            if (!sleepUntil(started + Math.max(waitFor(), 1000))) return;
+            if (!sleepUntil(started + Math.max(waitFor(), 500))) return;
             awaitInflight(MAX_INFLIGHT - 1);
         }
         awaitInflight(0);
@@ -327,7 +332,7 @@ public class SmsService extends Service {
         while (inflight.size() > keep) {
             SmsStatusReceiver.Track o = inflight.peek();
             if (o.latch.getCount() > 0) {
-                try { o.latch.await(45, TimeUnit.SECONDS); } catch (InterruptedException e) { return; }
+                try { o.latch.await(20, TimeUnit.SECONDS); } catch (InterruptedException e) { return; }
             }
             inflight.poll();
         }
@@ -380,6 +385,8 @@ public class SmsService extends Service {
                 .putExtra("cid", cid).putExtra("i", i).putExtra("a", a).putExtra("part", part).putExtra("parts", parts)
                 .putExtra("sub", sub).putExtra("slot", slot);
         in.setPackage(c.getPackageName());
+        // نتائج الإرسال تصل فورًا عبر طابور البث الأمامي بدل الطابور الخلفي البطيء (قد يتأخر ثواني عندما يكون التطبيق بالخلفية)
+        in.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
         int flags = PendingIntent.FLAG_ONE_SHOT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
         return PendingIntent.getBroadcast(c, REQ.incrementAndGet(), in, flags);
     }
@@ -429,7 +436,7 @@ public class SmsService extends Service {
             Notification n = new NotificationCompat.Builder(this, App.CH_DONE)
                     .setSmallIcon(R.drawable.ic_stat_sms)
                     .setColor(0xFF0B6A60)
-                    .setContentTitle("اكتملت الحملة 🎉")
+                    .setContentTitle("اكتملت الحملة")
                     .setContentText("أُرسلت " + okCount + " · فشلت " + failCount + " من " + total)
                     .setAutoCancel(true)
                     .setContentIntent(PendingIntent.getActivity(this, 4, open, f))

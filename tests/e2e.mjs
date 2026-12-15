@@ -6,7 +6,6 @@ const OUT = process.env.SHOTS || '/tmp';
 const errors = [];
 const b = await chromium.launch();
 const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, locale: 'ar' });
-await ctx.addInitScript(() => { try { localStorage.setItem('intro', 'off'); } catch {} }); // شاشة الترحيب لها اختبار مستقل
 const p = await ctx.newPage();
 p.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
 p.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
@@ -113,26 +112,8 @@ await step('library + blacklist + settings + dark', async () => {
   await p.waitForTimeout(1000);
   await p.screenshot({ path: OUT + '/08-home-dark.png' });
 });
-await step('intro: welcome screen shows, reacts, exits', async () => {
-  const m = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  const q = await m.newPage();
-  q.on('pageerror', (e) => errors.push('intro pageerror: ' + e.message));
-  await q.goto(BASE);
-  await q.waitForSelector('#intro.run');
-  await q.waitForTimeout(5400);
-  const g = await q.textContent('#inGreet'); if (!/صباح|مساء|نهارك/.test(g)) throw new Error('greeting ' + g);
-  if ((await q.$$('.in-chip')).length !== 3) throw new Error('chips');
-  if (+(await q.$eval('#inName .nm-txt', (e) => getComputedStyle(e).opacity)) < 0.99) throw new Error('name not shown');
-  await q.tap('#inEmblem'); await q.waitForTimeout(150);
-  await q.screenshot({ path: OUT + '/00-intro.png' });
-  await q.tap('#inSlide'); await q.waitForSelector('#intro', { state: 'detached', timeout: 3000 });
-  await q.reload(); await q.waitForTimeout(400);
-  if (await q.$('#intro')) throw new Error('intro shown twice in one session');
-  await m.close();
-});
 await step('mobile layout', async () => {
   const m = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  await m.addInitScript(() => { try { localStorage.setItem('intro', 'off'); } catch {} });
   const q = await m.newPage();
   q.on('pageerror', (e) => errors.push('m pageerror: ' + e.message));
   await q.goto(BASE + '#/new');
