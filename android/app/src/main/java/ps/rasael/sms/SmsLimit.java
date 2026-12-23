@@ -64,6 +64,7 @@ public final class SmsLimit {
         private final ArrayDeque<long[]> sent = new ArrayDeque<>(); // {وقت, أجزاء}
         private final Context c;
         private int allowed; private long window; private long lastRead = 0;
+        private long lastAt = 0; private int lastParts = 0;
         Pacer(Context c) { this.c = c; refresh(); }
 
         private void refresh() {
@@ -73,11 +74,21 @@ public final class SmsLimit {
             lastRead = System.currentTimeMillis();
         }
 
+        /** الفاصل الثابت لكل جزء حتى يبقى الإرسال منتظمًا تحت الحد (بلا دفعات ثم توقف) */
+        long gapPerPart() { return allowed == Integer.MAX_VALUE ? 0 : window / allowed; }
+
         /** متى يمكن إرسال رسالة بعدد الأجزاء هذا؟ (0 = الآن) */
         long readyAt(int parts) {
             long now = System.currentTimeMillis();
             if (now - lastRead > 30_000) refresh();
             if (allowed == Integer.MAX_VALUE) return 0;
+            long steady = lastAt + gapPerPart() * lastParts;
+            long w = windowReady(parts, now);
+            long at = Math.max(steady, w);
+            return at <= now ? 0 : at;
+        }
+
+        private long windowReady(int parts, long now) {
             while (!sent.isEmpty() && sent.peekFirst()[0] <= now - window) sent.pollFirst();
             int used = 0; for (long[] e : sent) used += (int) e[1];
             if (used + parts <= allowed) return 0;
@@ -87,6 +98,9 @@ public final class SmsLimit {
             return now + window;
         }
 
-        void record(int parts) { sent.addLast(new long[]{System.currentTimeMillis(), Math.max(1, parts)}); }
+        void record(int parts) {
+            lastAt = System.currentTimeMillis(); lastParts = Math.max(1, parts);
+            sent.addLast(new long[]{lastAt, lastParts});
+        }
     }
 }

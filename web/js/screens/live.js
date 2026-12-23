@@ -2,7 +2,7 @@
 import { $, $$, icon, esc, fmt, ring, setRing, countUp, toast, confirmDlg, modal, confetti, dur, dt, stagger } from '../ui.js';
 import { ensureLoaded, subscribe, setState, retryFailed, setManual, ST_AR, STATE_AR, sentCount, syncOne, flush, cancelScheduled, startScheduledNow } from '../campaign.js';
 import { fmtAt, fmtMins } from './wizard.js';
-import { isNative, bridge, errText, smsLink } from '../bridge.js';
+import { isNative, bridge, errText, smsLink, onEvent } from '../bridge.js';
 import { saveXlsx } from '../excel.js';
 
 const ROW_H = 46;
@@ -37,6 +37,7 @@ export async function mount(view, [cid]) {
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:stretch">
         <div class="card pad-l"><div id="ring">${ring(210)}</div>
           <div class="row between mt"><span class="muted small">${icon('history')} الوقت المتبقي التقديري</span><b id="eta" class="num">—</b></div>
+          <p class="xs muted mt-s hidden" id="pace"></p>
           <div class="grid mt" style="grid-template-columns:repeat(5,1fr);gap:6px" id="counters">${['queued', 'sending', 'sent', 'delivered', 'failed'].map((s) => `<div style="text-align:center"><b class="num" style="font-size:1.25rem;color:var(--st-${s})" data-c="${s}">0</b><div class="xs muted">${ST_AR[s]}</div></div>`).join('')}</div>
         </div>
         <div class="card"><div class="phone" style="width:280px"><div class="screen" style="height:430px"><span class="island"></span>
@@ -250,7 +251,20 @@ export async function mount(view, [cid]) {
     if (kind === 'sync' || kind === 'retry') rebuildIdx();
     refresh(true);
   });
+  // انتظار حد أندرويد: نوضّح أن الإرسال مستمر ولم يتوقف
+  let paceUntil = 0, paceTimer = 0;
+  const drawPace = () => {
+    const el = $('#pace', view); if (!el) return;
+    const left = Math.ceil((paceUntil - Date.now()) / 1000);
+    if (left <= 0 || c.state !== 'running') { el.classList.add('hidden'); clearInterval(paceTimer); paceTimer = 0; return; }
+    el.classList.remove('hidden');
+    el.innerHTML = `${icon('shield')} الرسالة التالية خلال <b class="num">${left}</b> ث — التطبيق يلتزم بحد أندرويد حتى لا يتوقف الإرسال. الرسائل الطويلة (أكثر من جزء) تحتاج وقتًا أطول.`;
+  };
+  const offPace = onEvent((ev) => {
+    if (ev?.type !== 'pace' || ev.cid !== c.id) return;
+    paceUntil = ev.until; drawPace(); if (!paceTimer) paceTimer = setInterval(drawPace, 1000);
+  });
   const onSync = () => { rebuildIdx(); refresh(false); };
   window.addEventListener('rasael:synced', onSync);
-  return () => { off(); clearInterval(tick); cancelAnimationFrame(raf); window.removeEventListener('rasael:synced', onSync); flush(); };
+  return () => { off(); offPace(); clearInterval(paceTimer); clearInterval(tick); cancelAnimationFrame(raf); window.removeEventListener('rasael:synced', onSync); flush(); };
 }

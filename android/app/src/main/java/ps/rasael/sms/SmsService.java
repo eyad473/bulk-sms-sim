@@ -56,6 +56,7 @@ public class SmsService extends Service {
     private static final int MAX_INFLIGHT = 12;
     private long lastPersist = 0;
     private SmsLimit.Pacer pacer;
+    private long paceUntil = 0;
     private final java.util.ArrayDeque<SmsStatusReceiver.Track> inflight = new java.util.ArrayDeque<>();
 
     /** هل توجد حملة أخرى (غير cid) قيد الإرسال أو متوقفة مؤقتًا؟ */
@@ -284,6 +285,15 @@ public class SmsService extends Service {
             if ("cancelled".equals(state)) return false;
             long at = pacer.readyAt(parts);
             if (at <= System.currentTimeMillis()) break;
+            if (at - System.currentTimeMillis() > 2500 && at != paceUntil) {
+                paceUntil = at;
+                try {
+                    JSONObject ev = new JSONObject();
+                    ev.put("type", "pace"); ev.put("cid", cid); ev.put("until", at); ev.put("parts", parts);
+                    ev.put("gap", pacer.gapPerPart());
+                    MainActivity.dispatch(ev.toString());
+                } catch (Exception ignored) {}
+            }
             keepAwake();
             if (!sleepUntil(Math.min(at, System.currentTimeMillis() + 2000))) return false;
         }
