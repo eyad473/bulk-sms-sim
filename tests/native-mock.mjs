@@ -15,6 +15,7 @@ await p.addInitScript(() => {
   window.AndroidSMS = {
     isReady: () => JSON.stringify({ sms: true, phone: true, notif: true, battery: true, sims: 2 }),
     requestPermissions: () => setTimeout(() => window.__sms({ type: 'perm', sms: true, phone: true }), 50),
+    smsLimit: () => JSON.stringify({ max: 30, periodMs: 60000, raised: false, canRaise: false }),
     getSims: () => JSON.stringify([{ slot: 0, subId: 1, carrier: 'Jawwal', number: '+970599000111' }, { slot: 1, subId: 2, carrier: 'Ooredoo', number: '' }]),
     startCampaign: (cid, items, subs, delay) => {
       items = JSON.parse(items); subs = JSON.parse(subs);
@@ -114,6 +115,8 @@ await step('reuse same file → schedule campaign', async () => {
   await p.click('[data-next]'); await p.waitForSelector('#ta'); await p.waitForTimeout(600);
   const tpl = await p.inputValue('#ta'); if (!tpl.trim()) throw new Error('template not restored');
   await p.click('[data-next]'); await p.waitForSelector('#whenCard');
+  const sp = p.locator('#speed').locator('xpath=..'); if (!/يسمح بـ/.test(await sp.textContent())) throw new Error('no android limit note');
+  await sp.screenshot({ path: OUT + '/speed-card.png' });
   await p.click('[data-w="later"]'); await p.click('[data-q="30"]'); await p.waitForTimeout(300);
   const at = await p.textContent('#atText'); if (!at.trim()) throw new Error('no atText');
   await p.locator('#whenCard').screenshot({ path: OUT + '/sched-card.png' });
@@ -127,6 +130,7 @@ await step('reuse same file → schedule campaign', async () => {
 });
 await step('in-app updates: banner + settings card', async () => {
   await p.goto(BASE + '#/settings'); await p.waitForSelector('#updCard');
+  await p.locator('#adbCmd').locator('xpath=../..').screenshot({ path: OUT + '/speed-settings.png' });
   await p.screenshot({ path: OUT + '/upd-before.png' });
   await p.click('[data-upd-check]', { timeout: 5000 }); await p.waitForSelector('#updReady');
   await p.waitForTimeout(400); await p.screenshot({ path: OUT + '/updates.png' }); await p.waitForSelector('[data-upd-apply]');

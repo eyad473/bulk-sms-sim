@@ -66,6 +66,8 @@ export const bridge = {
   cancelSchedule(cid) { return isNative && A.cancelSchedule ? J(A.cancelSchedule(cid), { ok: false }) : { ok: true }; },
   startScheduledNow(cid) { return J(A.startScheduledNow(cid), { ok: false }); },
   scheduled() { return isNative && A.scheduled ? J(A.scheduled(), []) : []; },
+  /** حد أندرويد للرسائل على هذا الجوال: {max, periodMs, raised, canRaise} أو null */
+  smsLimit() { return isNative && A.smsLimit ? J(A.smsLimit(), null) : null; },
   // التحديثات الداخلية
   updateState() { return isNative && A.updateState ? J(A.updateState(), null) : null; },
   checkUpdate(autoWeb = true) { if (isNative && A.checkUpdate) A.checkUpdate(!!autoWeb); },

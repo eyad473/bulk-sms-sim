@@ -195,6 +195,9 @@ public class SmsBridge {
     /* ───────── التحديثات الداخلية ───────── */
     @JavascriptInterface public int bridgeApi() { return Updater.BRIDGE_API; }
 
+    /** حد أندرويد للرسائل على هذا الجوال {max, periodMs, raised, canRaise} */
+    @JavascriptInterface public String smsLimit() { SmsLimit.raiseIfPossible(act); return SmsLimit.info(act).toString(); }
+
     @JavascriptInterface public String updateState() { return Updater.state(act).toString(); }
 
     @JavascriptInterface public void checkUpdate(boolean autoWeb) { Updater.check(act, autoWeb); }

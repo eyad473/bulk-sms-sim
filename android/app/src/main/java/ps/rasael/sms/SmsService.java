@@ -55,6 +55,7 @@ public class SmsService extends Service {
      *  فالسرعة يحددها الفاصل الذي اختاره المستخدم فقط. الحد هنا للأمان فقط حتى لا يتكدس طابور المودم بلا نهاية */
     private static final int MAX_INFLIGHT = 12;
     private long lastPersist = 0;
+    private SmsLimit.Pacer pacer;
     private final java.util.ArrayDeque<SmsStatusReceiver.Track> inflight = new java.util.ArrayDeque<>();
 
     /** هل توجد حملة أخرى (غير cid) قيد الإرسال أو متوقفة مؤقتًا؟ */
@@ -224,8 +225,9 @@ public class SmsService extends Service {
             if ("cancelled".equals(state)) break;
             if (pos >= total) break;
             keepAwake();
-            long started = System.currentTimeMillis();
             JSONObject item = items.optJSONObject(pos);
+            if (item != null && !paceFor(item)) break;
+            long started = System.currentTimeMillis();
             if (item != null) {
                 SmsStatusReceiver.Track t = sendOne(item, pos);
                 if (t != null) inflight.add(t);
@@ -263,6 +265,30 @@ public class SmsService extends Service {
         finish();
         // حملات مجدولة حان وقتها أثناء هذه الحملة: ابدأ التالية
         Scheduler.kickOverdue(getApplicationContext());
+    }
+
+    /** ينتظر إن لزم حتى لا نتجاوز حد أندرويد للرسائل (فلا تظهر نافذة السماح ولا يتوقف الإرسال). false = أُلغيت الحملة */
+    private boolean paceFor(JSONObject item) {
+        if (pacer == null) { SmsLimit.raiseIfPossible(this); pacer = new SmsLimit.Pacer(this); }
+        int parts = 1;
+        try {
+            int sub = item.has("sub") ? item.optInt("sub") : pickSub(pos);
+            parts = Math.max(1, SimHelper.manager(this, sub).divideMessage(item.optString("text")).size());
+        } catch (Throwable ignored) {}
+        while (true) {
+            synchronized (LOCK) {
+                while ("paused".equals(state)) {
+                    try { LOCK.wait(1000); } catch (InterruptedException e) { return false; }
+                }
+            }
+            if ("cancelled".equals(state)) return false;
+            long at = pacer.readyAt(parts);
+            if (at <= System.currentTimeMillis()) break;
+            keepAwake();
+            if (!sleepUntil(Math.min(at, System.currentTimeMillis() + 2000))) return false;
+        }
+        pacer.record(parts);
+        return true;
     }
 
     private int pickSub(int k) {
@@ -315,6 +341,7 @@ public class SmsService extends Service {
             }
             if ("cancelled".equals(state)) return;
             keepAwake();
+            if (!paceFor(it)) return;
             long started = System.currentTimeMillis();
             SmsStatusReceiver.Track t = sendOne(it, it.optInt("i"));
             if (t != null) inflight.add(t);

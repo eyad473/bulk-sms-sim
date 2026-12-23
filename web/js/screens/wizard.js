@@ -698,6 +698,7 @@ async function step5(b) {
     : !sims.length ? `<div class="alert err">${icon('sim')}<div class="body"><b>لا توجد شريحة نشطة</b></div></div>`
     : `<div class="grid g3">${sims.map(simCard).join('')}${sims.length > 1 ? `<div class="card sim-card rot ${W.sim === 'rotate' ? 'on' : ''}" data-sim="rotate" role="radio" tabindex="0"><span class="sim-ico">${icon('shuffle')}</span><div style="flex:1"><b>تناوب تلقائي</b><div class="muted xs">توزيع الحمل بين الشريحتين</div></div><span class="badge ${W.sim === 'rotate' ? 'pri' : ''}">${W.sim === 'rotate' ? icon('check') + ' مختار' : 'اختيار'}</span></div>` : ''}</div>`;
   const simLabel = () => (!isNative ? 'يدوي' : W.sim === 'rotate' ? 'تناوب SIM 1/2' : (() => { const s = sims.find((x) => String(x.subId) === String(W.sim)); return s ? `SIM ${s.slot + 1}${s.carrier ? ' · ' + s.carrier : ''}` : '—'; })());
+  const lim = bridge.smsLimit();
   b.innerHTML = `<div class="stack">
     <div class="card"><div class="card-title"><span class="ico">${icon('sim')}</span><h3>الشريحة المرسِلة</h3></div>${simsHtml}</div>
     <div class="grid g2">
@@ -705,7 +706,8 @@ async function step5(b) {
         <div class="seg wrap" id="speed">${SPEEDS.map(([v, t]) => `<button data-sp="${v}" class="${W.delaySec === v ? 'on' : ''}">${t} <small class="num">${v ? v + 'ث' : 'بلا فاصل'}</small></button>`).join('')}</div>
         <input type="range" id="delay" class="mt-s" min="0" max="60" step="1" value="${W.delaySec}" aria-label="الفاصل بالثواني">
         <div class="row between xs muted"><span>0 (فوري)</span><span>60 ث (آمن جدًا)</span></div>
-        <p class="small muted mt-s">${icon('history')} الوقت المتوقع: <b class="num" id="eta"></b> · الفاصل يُحسب من لحظة إرسال كل رسالة، والتأكيدات تصل بالخلفية.</p></div>
+        <p class="small muted mt-s">${icon('history')} الوقت المتوقع: <b class="num" id="eta"></b></p>
+        ${lim && !lim.raised ? `<p class="xs muted mt-s">${icon('shield')} أندرويد على جوالك يسمح بـ <b class="num">${lim.max}</b> رسالة كل ${fmtPeriod(lim.periodMs)} دون أن يوقف الإرسال ويسألك. التطبيق يلتزم بهذا تلقائيًا، فأسرع إرسال فعلي هو رسالة كل <b class="num">${fmtGap(limitGap(lim))}</b>. لرفع الحد: الإعدادات ← سرعة الإرسال.</p>` : lim?.raised ? `<p class="xs muted mt-s">${icon('zap')} حد أندرويد مرفوع: الإرسال بالسرعة التي تختارها.</p>` : ''}</div>
       <div class="card"><div class="card-title"><span class="ico">${icon('zap')}</span><h3>إرسال تجريبي لرقمي</h3></div>
         <div class="row"><input class="input ltr" id="myPhone" inputmode="tel" placeholder="05XXXXXXXX" value="${esc(S.myPhone || '')}" style="text-align:left"><button class="btn soft" id="testBtn">${icon('send')} أرسل</button></div>
         <p class="small muted mt-s">يُرسل الرسالة كما ستظهر للمستلم الأول (${esc(recs[0]?.name || '')}) إلى رقمك للتأكد.</p></div>
@@ -731,7 +733,7 @@ async function step5(b) {
     <button class="btn primary lg block" id="start">${icon('send')} ابدأ الإرسال</button></div>`;
   stagger(b.firstElementChild);
   const summary = () => {
-    const eta = estimateSec(recs.length, segs, W.delaySec);
+    const eta = estimateSec(recs.length, segs, W.delaySec, lim);
     $('#eta', b).textContent = dur(eta);
     const it = (k, v, ic) => `<div class="row"><span class="ico" style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--surface-2)">${icon(ic)}</span><div><div class="muted xs">${k}</div><b>${v}</b></div></div>`;
     $('#summary', b).innerHTML = it('الملف', esc(W.file.name), 'sheet') + it('المستلمون', `<span class="num">${fmt(recs.length)}</span>`, 'user')
@@ -875,11 +877,18 @@ function askBackground() {
 /** "غدًا 11:00 ص" / "اليوم 9:30 م" / "الأحد 12/14 8:00 ص" */
 const SPEEDS = [[0, 'فوري'], [1, 'سريع جدًا'], [2, 'سريع'], [3, 'عادي'], [5, 'هادئ'], [8, 'آمن']];
 /** تقدير واقعي للمدة: الفاصل يبدأ من لحظة الإرسال، لكن الرسائل الطويلة تحتاج وقتًا للشبكة (~0.8ث لكل جزء، حتى 3 رسائل معًا) */
-export function estimateSec(n, segs, delay) {
+export function estimateSec(n, segs, delay, lim = null) {
   if (!n) return 0;
   const parts = Math.max(1, (segs || n) / n);
-  return Math.round(n * Math.max(delay, parts * 0.8) + parts * 2);
+  return Math.round(n * Math.max(delay, parts * 0.8, limitGap(lim) * parts) + parts * 2);
 }
+/** أقل فاصل لكل جزء يسمح به أندرويد دون نافذة «يرسل عددًا كبيرًا» (0 = بلا حد) */
+export function limitGap(lim) {
+  if (!lim || lim.raised || !lim.max) return 0;
+  return (lim.periodMs + 1500) / 1000 / Math.max(1, lim.max - 2);
+}
+const fmtGap = (g) => (g >= 60 ? `${Math.round(g / 60)} د` : `${Math.round(g * 10) / 10} ث`);
+const fmtPeriod = (ms) => (ms >= 3600000 ? `${Math.round(ms / 3600000)} ساعة` : ms >= 60000 ? (ms === 60000 ? 'دقيقة' : `${Math.round(ms / 60000)} دقيقة`) : `${Math.round(ms / 1000)} ثانية`);
 export const fmtMins = (m) => (m >= 60 ? `${Math.floor(m / 60)} س${m % 60 ? ` و${m % 60} د` : ''}` : `${m} د`);
 export function fmtAt(t) {
   const d = new Date(t), now = new Date();
