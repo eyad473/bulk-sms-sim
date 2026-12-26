@@ -4,3 +4,6 @@
 }
 -keepattributes JavascriptInterface
 -keep class ps.rasael.sms.** { *; }
+# نستدعي Shizuku.newProcess بالانعكاس
+-keep class rikka.shizuku.** { *; }
+-keep class moe.shizuku.server.** { *; }

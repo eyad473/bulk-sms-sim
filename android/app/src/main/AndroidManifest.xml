@@ -4,6 +4,9 @@
 
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
+    <!-- لمعرفة إن كان تطبيق Shizuku مثبتًا (أندرويد 11+) -->
+    <queries><package android:name="moe.shizuku.privileged.api" /></queries>
+
     <uses-permission android:name="android.permission.SEND_SMS" />
     <!-- اختيارية: تُمنح مرة واحدة عبر ADB ليرفع التطبيق حد أندرويد للرسائل بنفسه -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
@@ -46,6 +49,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- يستقبل اتصال Shizuku (لرفع حد الرسائل بلمسة) -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
         <service
             android:name=".SmsService"

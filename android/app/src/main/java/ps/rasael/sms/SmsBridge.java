@@ -196,7 +196,10 @@ public class SmsBridge {
     @JavascriptInterface public int bridgeApi() { return Updater.BRIDGE_API; }
 
     /** حد أندرويد للرسائل على هذا الجوال {max, periodMs, raised, canRaise} */
-    @JavascriptInterface public String smsLimit() { SmsLimit.raiseIfPossible(act); return SmsLimit.info(act).toString(); }
+    @JavascriptInterface public String smsLimit() { SmsLimit.raiseIfPossible(act); return ShizukuHelper.status(act).toString(); }
+
+    /** رفع الحد بلمسة عبر Shizuku؛ النتيجة حدث {type:'limit'} */
+    @JavascriptInterface public void raiseLimit() { ShizukuHelper.raise(act); }
 
     @JavascriptInterface public String updateState() { return Updater.state(act).toString(); }
 

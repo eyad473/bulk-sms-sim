@@ -70,9 +70,21 @@ public class SmsService extends Service {
         return s != null && s.worker != null && s.worker.isAlive();
     }
 
+    /** آخر النتائج (true = نجح) لضبط السرعة تلقائيًا */
+    private static final java.util.ArrayDeque<Boolean> RECENT = new java.util.ArrayDeque<>();
+    /** مستوى التهدئة: 0 = السرعة المختارة، 1..3 = أبطأ مؤقتًا لأن الشبكة بدأت ترفض */
+    static volatile int backoff = 0;
+    private static int okStreak = 0;
+
     public static void onResult(String c, boolean ok) {
         if (c == null || !c.equals(cid)) return;
         if (ok) okCount++; else failCount++;
+        synchronized (RECENT) {
+            RECENT.addLast(ok); while (RECENT.size() > 8) RECENT.pollFirst();
+            int fails = 0; for (Boolean b : RECENT) if (!b) fails++;
+            if (!ok && fails >= 3 && backoff < 3) { backoff++; RECENT.clear(); okStreak = 0; }
+            if (ok && ++okStreak >= 15 && backoff > 0) { backoff--; okStreak = 0; }
+        }
         SmsService s = instance;
         if (s != null) s.updateNotification();
     }
@@ -169,7 +181,7 @@ public class SmsService extends Service {
             pos = act.optInt("pos", 0);
             total = items.length();
             boolean fresh = act.optBoolean("fresh", false);
-            if (fresh) { okCount = 0; failCount = 0; act.put("fresh", false); CampaignStore.saveActive(this, act); }
+            if (fresh) { okCount = 0; failCount = 0; backoff = 0; act.put("fresh", false); CampaignStore.saveActive(this, act); }
             state = st;
             // بداية جديدة (فورية أو مجدولة): نسجّل حدث "قيد الإرسال" ليصل للواجهة حتى لو كانت مغلقة
             if (fresh) Events.campaign(this, cid, st, pos, total);
@@ -307,11 +319,15 @@ public class SmsService extends Service {
         return subIds.optInt(k % n, -1);
     }
 
-    /** الفاصل الفعلي: 0 = فوري (فقط بقدر ما تسمح الشبكة)، وإلا الفاصل مع تذبذب بسيط ±15% */
+    /** الفاصل الفعلي: 0 = فوري (فقط بقدر ما تسمح الشبكة)، وإلا الفاصل مع تذبذب بسيط ±15%.
+     *  وإن بدأت الشبكة ترفض الرسائل (فشل متكرر) نبطّئ تلقائيًا (2ث ← 4ث ← 8ث) ثم نعود للسرعة المختارة بعد نجاحات متتالية */
     private long waitFor() {
-        if (delayMs <= 0) return 0;
-        long jitter = (long) (delayMs * (rnd.nextDouble() * 0.3 - 0.15));
-        return Math.max(500, delayMs + jitter);
+        long base = delayMs;
+        int b = backoff;
+        if (b > 0) base = Math.max(base, 1000L << b);
+        if (base <= 0) return 0;
+        long jitter = (long) (base * (rnd.nextDouble() * 0.3 - 0.15));
+        return Math.max(300, base + jitter);
     }
 
     private boolean sleepUntil(long until) {
@@ -437,7 +453,7 @@ public class SmsService extends Service {
         PendingIntent toggle = PendingIntent.getService(this, 3, new Intent(this, SmsService.class).setAction(paused ? ACTION_RESUME : ACTION_PAUSE), f | PendingIntent.FLAG_UPDATE_CURRENT);
         String title = paused ? "الإرسال متوقف مؤقتًا" : "جارٍ إرسال الرسائل";
         String text = retrying > 0 ? "إعادة إرسال الفاشل تلقائيًا · باقي " + retrying
-                : "تم " + pos + " من " + total + (failCount > 0 ? " · فشل " + failCount : "");
+                : "تم " + pos + " من " + total + (failCount > 0 ? " · فشل " + failCount : "") + (backoff > 0 ? " · تهدئة تلقائية" : "");
         return new NotificationCompat.Builder(this, App.CH_SENDING)
                 .setSmallIcon(R.drawable.ic_stat_sms)
                 .setColor(0xFF0B6A60)

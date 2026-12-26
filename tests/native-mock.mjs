@@ -15,7 +15,8 @@ await p.addInitScript(() => {
   window.AndroidSMS = {
     isReady: () => JSON.stringify({ sms: true, phone: true, notif: true, battery: true, sims: 2 }),
     requestPermissions: () => setTimeout(() => window.__sms({ type: 'perm', sms: true, phone: true }), 50),
-    smsLimit: () => JSON.stringify({ max: 30, periodMs: 60000, raised: false, canRaise: false }),
+    smsLimit: () => JSON.stringify(window.__lim || { max: 30, periodMs: 60000, raised: false, canRaise: false, shizukuInstalled: false, shizukuRunning: false }),
+    raiseLimit: () => setTimeout(() => { window.__lim = { max: 100000, periodMs: 60000, raised: true, canRaise: true }; window.__sms({ type: 'limit', ok: true, code: 'ok' }); }, 100),
     getSims: () => JSON.stringify([{ slot: 0, subId: 1, carrier: 'Jawwal', number: '+970599000111' }, { slot: 1, subId: 2, carrier: 'Ooredoo', number: '' }]),
     startCampaign: (cid, items, subs, delay) => {
       items = JSON.parse(items); subs = JSON.parse(subs);
@@ -130,7 +131,9 @@ await step('reuse same file → schedule campaign', async () => {
 });
 await step('in-app updates: banner + settings card', async () => {
   await p.goto(BASE + '#/settings'); await p.waitForSelector('#updCard');
-  await p.locator('#adbCmd').locator('xpath=../..').screenshot({ path: OUT + '/speed-settings.png' });
+  await p.locator('#limCard').screenshot({ path: OUT + '/speed-settings.png' });
+  await p.click('#limRaise'); await p.waitForFunction(() => /بلا حد/.test(document.querySelector('#limCard')?.textContent || ''), null, { timeout: 5000 });
+  await p.locator('#limCard').screenshot({ path: OUT + '/speed-raised.png' });
   await p.screenshot({ path: OUT + '/upd-before.png' });
   await p.click('[data-upd-check]', { timeout: 5000 }); await p.waitForSelector('#updReady');
   await p.waitForTimeout(400); await p.screenshot({ path: OUT + '/updates.png' }); await p.waitForSelector('[data-upd-apply]');
