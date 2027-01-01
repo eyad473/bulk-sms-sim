@@ -258,14 +258,12 @@ public class SmsService extends Service {
                     try { LOCK.wait(Math.max(1, until - System.currentTimeMillis())); } catch (InterruptedException e) { return; }
                 }
             }
-            // صمام أمان فقط: لا يتراكم أكثر من MAX_INFLIGHT رسالة في طابور المودم
-            awaitInflight(MAX_INFLIGHT - 1);
+            // لا ننتظر تأكيد الشبكة أبدًا: نرسل ونكمل، والنتائج تصل وحدها في الخلفية
+            while (!inflight.isEmpty() && inflight.peek().latch.getCount() == 0) inflight.poll();
         }
         persist();
-        // انتظار تأكيدات آخر الرسائل قبل إعلان اكتمال الحملة
-        if (!"cancelled".equals(state)) awaitInflight(0);
-        // إعادة محاولة تلقائية (مرة واحدة) لكل رسالة فشلت، بنفس الشريحة
-        if (!"cancelled".equals(state)) retryPass();
+        // مهلة قصيرة فقط حتى تظهر نتائج آخر الرسائل في التقرير (لا تؤخر الإرسال نفسه)
+        if (!"cancelled".equals(state)) awaitBriefly(8000);
         if ("cancelled".equals(state)) {
             Events.campaign(this, cid, "cancelled", pos, total);
         } else {
@@ -323,8 +321,6 @@ public class SmsService extends Service {
      *  وإن بدأت الشبكة ترفض الرسائل (فشل متكرر) نبطّئ تلقائيًا (2ث ← 4ث ← 8ث) ثم نعود للسرعة المختارة بعد نجاحات متتالية */
     private long waitFor() {
         long base = delayMs;
-        int b = backoff;
-        if (b > 0) base = Math.max(base, 1000L << b);
         if (base <= 0) return 0;
         long jitter = (long) (base * (rnd.nextDouble() * 0.3 - 0.15));
         return Math.max(300, base + jitter);
@@ -380,6 +376,17 @@ public class SmsService extends Service {
         retrying = 0;
     }
     private int retrying = 0;
+
+    /** ينتظر نتائج ما تبقى بحد أقصى ms ثم يكمل مهما كان */
+    private void awaitBriefly(long ms) {
+        long end = System.currentTimeMillis() + ms;
+        while (!inflight.isEmpty() && System.currentTimeMillis() < end) {
+            SmsStatusReceiver.Track o = inflight.peek();
+            try { if (!o.latch.await(Math.max(1, end - System.currentTimeMillis()), TimeUnit.MILLISECONDS)) break; } catch (InterruptedException e) { return; }
+            inflight.poll();
+        }
+        inflight.clear();
+    }
 
     private void awaitInflight(int keep) {
         while (inflight.size() > keep) {
@@ -453,7 +460,7 @@ public class SmsService extends Service {
         PendingIntent toggle = PendingIntent.getService(this, 3, new Intent(this, SmsService.class).setAction(paused ? ACTION_RESUME : ACTION_PAUSE), f | PendingIntent.FLAG_UPDATE_CURRENT);
         String title = paused ? "الإرسال متوقف مؤقتًا" : "جارٍ إرسال الرسائل";
         String text = retrying > 0 ? "إعادة إرسال الفاشل تلقائيًا · باقي " + retrying
-                : "تم " + pos + " من " + total + (failCount > 0 ? " · فشل " + failCount : "") + (backoff > 0 ? " · تهدئة تلقائية" : "");
+                : "تم " + pos + " من " + total + (failCount > 0 ? " · فشل " + failCount : "");
         return new NotificationCompat.Builder(this, App.CH_SENDING)
                 .setSmallIcon(R.drawable.ic_stat_sms)
                 .setColor(0xFF0B6A60)

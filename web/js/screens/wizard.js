@@ -706,8 +706,7 @@ async function step5(b) {
         <div class="seg wrap" id="speed">${SPEEDS.map(([v, t]) => `<button data-sp="${v}" class="${W.delaySec === v ? 'on' : ''}">${t} <small class="num">${v ? v + 'ث' : 'بلا فاصل'}</small></button>`).join('')}</div>
         <input type="range" id="delay" class="mt-s" min="0" max="60" step="1" value="${W.delaySec}" aria-label="الفاصل بالثواني">
         <div class="row between xs muted"><span>0 (فوري)</span><span>60 ث (آمن جدًا)</span></div>
-        <p class="small muted mt-s">${icon('history')} الوقت المتوقع: <b class="num" id="eta"></b></p>
-        ${lim && !lim.raised ? `<p class="xs muted mt-s">${icon('shield')} أندرويد على جوالك يسمح بـ <b class="num">${lim.max}</b> جزء رسالة كل ${fmtPeriod(lim.periodMs)} دون أن يوقف الإرسال ويسألك. التطبيق يلتزم بهذا تلقائيًا، فأسرع إرسال فعلي هو جزء كل <b class="num">${fmtGap(limitGap(lim))}</b>. <a href="#/settings">ارفع الحد بلمسة من الإعدادات</a> ليصير أسرع بكثير.</p>` : lim?.raised ? `<p class="xs muted mt-s">${icon('zap')} حد أندرويد مرفوع: الإرسال بالسرعة التي تختارها.</p>` : ''}</div>
+        <p class="small muted mt-s">${icon('history')} الوقت المتوقع: <b class="num" id="eta"></b></p></div>
       <div class="card"><div class="card-title"><span class="ico">${icon('zap')}</span><h3>إرسال تجريبي لرقمي</h3></div>
         <div class="row"><input class="input ltr" id="myPhone" inputmode="tel" placeholder="05XXXXXXXX" value="${esc(S.myPhone || '')}" style="text-align:left"><button class="btn soft" id="testBtn">${icon('send')} أرسل</button></div>
         <p class="small muted mt-s">يُرسل الرسالة كما ستظهر للمستلم الأول (${esc(recs[0]?.name || '')}) إلى رقمك للتأكد.</p></div>
@@ -821,7 +820,7 @@ async function start(b, recs, sims, simLabel) {
   }
   const later = isNative && W.when === 'later';
   if (later && (!W.at || W.at < Date.now() + 30000)) return toast('اختر وقتًا لاحقًا للجدولة', 'err');
-  const ok = await confirmDlg(later ? 'جدولة الحملة؟' : 'بدء الإرسال؟', `${later ? `تبدأ <b>${esc(fmtAt(W.at))}</b> تلقائيًا.<br>` : ''}سيتم إرسال <b class="num">${fmt(recs.length)}</b> رسالة (<b class="num">${fmt(W.totalSegments ?? recs.length)}</b> جزء) من <b>${esc(simLabel)}</b> ${W.delaySec ? `بفاصل <b class="num">${W.delaySec}</b> ث` : 'بأقصى سرعة (فوري)'}.<br><small class="muted">أي رسالة تفشل يُعاد إرسالها تلقائيًا مرة واحدة في نهاية الحملة.</small>`, { ok: later ? 'جدولة' : 'ابدأ الإرسال' });
+  const ok = await confirmDlg(later ? 'جدولة الحملة؟' : 'بدء الإرسال؟', `${later ? `تبدأ <b>${esc(fmtAt(W.at))}</b> تلقائيًا.<br>` : ''}سيتم إرسال <b class="num">${fmt(recs.length)}</b> رسالة (<b class="num">${fmt(W.totalSegments ?? recs.length)}</b> جزء) من <b>${esc(simLabel)}</b> ${W.delaySec ? `بفاصل <b class="num">${W.delaySec}</b> ث` : 'بأقصى سرعة (فوري)'}.`, { ok: later ? 'جدولة' : 'ابدأ الإرسال' });
   if (!ok) return;
   const btn = $('#start', b);
   btn.disabled = true;
@@ -887,8 +886,6 @@ export function limitGap(lim) {
   if (!lim || lim.raised || !lim.max) return 0;
   return (lim.periodMs + 1500) / 1000 / Math.max(1, lim.max - 2);
 }
-const fmtGap = (g) => (g >= 60 ? `${Math.round(g / 60)} د` : `${Math.round(g * 10) / 10} ث`);
-const fmtPeriod = (ms) => (ms >= 3600000 ? `${Math.round(ms / 3600000)} ساعة` : ms >= 60000 ? (ms === 60000 ? 'دقيقة' : `${Math.round(ms / 60000)} دقيقة`) : `${Math.round(ms / 1000)} ثانية`);
 export const fmtMins = (m) => (m >= 60 ? `${Math.floor(m / 60)} س${m % 60 ? ` و${m % 60} د` : ''}` : `${m} د`);
 export function fmtAt(t) {
   const d = new Date(t), now = new Date();

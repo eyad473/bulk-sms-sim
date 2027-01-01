@@ -116,7 +116,7 @@ await step('reuse same file → schedule campaign', async () => {
   await p.click('[data-next]'); await p.waitForSelector('#ta'); await p.waitForTimeout(600);
   const tpl = await p.inputValue('#ta'); if (!tpl.trim()) throw new Error('template not restored');
   await p.click('[data-next]'); await p.waitForSelector('#whenCard');
-  const sp = p.locator('#speed').locator('xpath=..'); if (!/يسمح بـ/.test(await sp.textContent())) throw new Error('no android limit note');
+  const sp = p.locator('#speed').locator('xpath=..');
   await sp.screenshot({ path: OUT + '/speed-card.png' });
   await p.click('[data-w="later"]'); await p.click('[data-q="30"]'); await p.waitForTimeout(300);
   const at = await p.textContent('#atText'); if (!at.trim()) throw new Error('no atText');

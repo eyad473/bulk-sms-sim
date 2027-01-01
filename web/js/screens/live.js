@@ -37,7 +37,6 @@ export async function mount(view, [cid]) {
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:stretch">
         <div class="card pad-l"><div id="ring">${ring(210)}</div>
           <div class="row between mt"><span class="muted small">${icon('history')} الوقت المتبقي التقديري</span><b id="eta" class="num">—</b></div>
-          <p class="xs muted mt-s hidden" id="pace"></p>
           <div class="grid mt" style="grid-template-columns:repeat(5,1fr);gap:6px" id="counters">${['queued', 'sending', 'sent', 'delivered', 'failed'].map((s) => `<div style="text-align:center"><b class="num" style="font-size:1.25rem;color:var(--st-${s})" data-c="${s}">0</b><div class="xs muted">${ST_AR[s]}</div></div>`).join('')}</div>
         </div>
         <div class="card"><div class="phone" style="width:280px"><div class="screen" style="height:430px"><span class="island"></span>
